@@ -760,3 +760,77 @@ fn feed_left_idle_past_ttl_comes_back_stale() {
         ONE
     );
 }
+
+// ----- deployment config for the TBILL feed (deploy/tbill-feed.json) -----
+
+/// The exact config `set_feed` gets at deploy: 7-decimal prices in [0.50, 2.00],
+/// +0.25% / -10% per update, one update per 12h at most, stale after 24h.
+fn tbill_cfg() -> NavConfig {
+    let j: serde_json::Value =
+        serde_json::from_str(include_str!("../../../deploy/tbill-feed.json")).unwrap();
+    let int = |k: &str| -> i128 { j[k].as_str().unwrap().parse().unwrap() };
+    let secs = |k: &str| -> u64 { j[k].as_u64().unwrap() };
+    assert_eq!(j["kind"], "Nav");
+    NavConfig {
+        kind: FeedKind::Nav,
+        min_price: int("min_price"),
+        max_price: int("max_price"),
+        up_cap_bps: int("up_cap_bps"),
+        down_cap_bps: int("down_cap_bps"),
+        min_interval: secs("min_interval"),
+        max_age: secs("max_age"),
+        fixed_price: int("fixed_price"),
+    }
+}
+
+#[test]
+fn tbill_config_values() {
+    let cfg = tbill_cfg();
+    assert_eq!((cfg.min_price, cfg.max_price), (ONE / 2, 2 * ONE));
+    assert_eq!((cfg.up_cap_bps, cfg.down_cap_bps), (25, 1_000));
+    assert_eq!((cfg.min_interval, cfg.max_age), (12 * HOUR, DAY));
+    let t = setup();
+    t.c.set_feed(&t.fund, &cfg); // passes validation
+}
+
+#[test]
+fn tbill_stolen_key_moves_price_at_most_half_percent_a_day() {
+    let t = setup();
+    t.c.set_feed(&t.fund, &tbill_cfg());
+    // Worst case: the key is stolen at a moment it may publish right away
+    // (the last update is already 12h old) and the thief pushes the cap every time.
+    let stolen_at = FRIDAY_4PM + 12 * HOUR;
+    let mut accepted = 0;
+    for minute in (0..24 * 60).step_by(10) {
+        t.at(stolen_at + minute * 60);
+        let p = t.c.last_nav(&t.fund).unwrap().price;
+        // Anything above +0.25% is refused outright ...
+        if t.publish(p * 10_026 / 10_000) == Err(OracleError::TooSoon) {
+            continue;
+        }
+        // ... so the thief takes exactly the cap, whenever the 12h interval allows.
+        if t.publish(p * 10_025 / 10_000).is_ok() {
+            accepted += 1;
+        }
+    }
+    // Two updates fit in 24h (at 0h and 12h): 1.0025^2 = +0.500625%.
+    assert_eq!(accepted, 2);
+    assert!(t.last_price() <= ONE * 100_500_625 / 100_000_000);
+    assert!(t.last_price() > ONE * 1_005 / 1_000 - 1);
+}
+
+#[test]
+fn tbill_daily_heartbeat_fits_the_window() {
+    // A heartbeat must land 12h..24h after the previous update: a daily cron at a fixed
+    // hour does, through the weekend.
+    let t = setup();
+    t.c.set_feed(&t.fund, &tbill_cfg());
+    for day in 1..=3 {
+        t.at(FRIDAY_4PM + day * DAY);
+        t.publish(ONE).unwrap();
+        assert_eq!(t.last_price(), ONE);
+    }
+    // Too early for a second update the same morning.
+    t.after(11 * HOUR);
+    assert_eq!(t.publish(ONE), Err(OracleError::TooSoon));
+}

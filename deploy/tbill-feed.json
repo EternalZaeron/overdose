@@ -1,0 +1,10 @@
+{
+  "kind": "Nav",
+  "min_price": "5000000",
+  "max_price": "20000000",
+  "up_cap_bps": "25",
+  "down_cap_bps": "1000",
+  "min_interval": 43200,
+  "max_age": 86400,
+  "fixed_price": "0"
+}
