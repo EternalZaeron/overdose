@@ -1,6 +1,6 @@
 # NAV publisher: must run 24/7. The oracle stops answering once the NAV is 24 h old:
 # Blend then refuses new loans, and the redemption desk refuses to buy TBILL, so our
-# liquidator stops too.
+# liquidator stops too. Key: the publisher identity only.
 [Unit]
 Description=TBILL lending: NAV publisher
 Wants=network-online.target
@@ -16,13 +16,19 @@ Environment=NODE_ENV=production
 EnvironmentFile=-/etc/tbill-lending.env
 # node and the stellar CLI, as found by install.sh
 Environment=PATH=@PATH@
+Environment=ALERT_STATE_DIR=@DIR@/services/.state
 ExecStart=@NODE@ src/publisher.js
 Restart=always
 RestartSec=10
+# Any stop that is not a clean shutdown (crash, kill, failed start) alerts; a crash loop
+# alerts at most every 15 minutes. With Restart=always the unit never reaches "failed",
+# so OnFailure= alone would stay silent.
+ExecStopPost=/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || exec @NODE@ scripts/alert.js %n "stopped ($$SERVICE_RESULT, $$EXIT_CODE $$EXIT_STATUS), restarting"'
+OnFailure=tbill-alert@%n.service
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=tbill-publisher
-# Hardening: read-only system, writes only to the service state directory.
+# Hardening: read-only system, writes only to the state directory.
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

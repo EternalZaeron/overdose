@@ -16,3 +16,4 @@ SyslogIdentifier=tbill-nav-check
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
+ReadWritePaths=@DIR@/services/.state

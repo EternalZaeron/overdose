@@ -1,14 +1,30 @@
-// Alert for a failed unit: always logged (journald priority "alert" via the <1> prefix);
-// also POSTed to ALERT_WEBHOOK_URL as {"text": ...} when set.
-const unit = process.argv[2] ?? 'unknown unit';
-const text = `TBILL lending: ${unit} failed on ${process.env.HOSTNAME ?? 'server'} at ${new Date().toISOString()}`;
-console.log(`<1>${text}`);
-const url = process.env.ALERT_WEBHOOK_URL;
-if (url) {
+// Alert for a unit that crashed or failed: `node scripts/alert.js <what>`.
+// Called by tbill-alert@.service (OnFailure= of the timer check) and by the long-running
+// units' ExecStopPost= when they stop for any reason other than a clean shutdown.
+// A unit in a crash loop alerts at most once per ALERT_EVERY_MIN minutes (default 15).
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { REPO } from '../src/chain.js';
+import { alert } from '../src/alert.js';
+
+const what = process.argv.slice(2).join(' ') || 'unknown unit';
+const key = what.split(' ')[0];
+const dir = process.env.ALERT_STATE_DIR ?? `${REPO}services/.state`;
+const file = `${dir}/alerts.json`;
+const every = Number(process.env.ALERT_EVERY_MIN ?? 15) * 60_000;
+let seen = {};
+try {
+  seen = JSON.parse(readFileSync(file, 'utf8'));
+} catch {
+  // first alert
+}
+const now = Date.now();
+if (now - (seen[key] ?? 0) >= every) {
+  await alert(`${what} at ${new Date(now).toISOString()}`);
+  seen[key] = now;
   try {
-    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
-    if (!res.ok) console.log(`<3>alert webhook HTTP ${res.status}`);
-  } catch (e) {
-    console.log(`<3>alert webhook failed: ${e?.message ?? e}`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, JSON.stringify(seen));
+  } catch {
+    // read-only: alert anyway next time
   }
 }

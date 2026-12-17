@@ -1,4 +1,5 @@
-# Liquidation keeper: opens auctions and liquidates through the liquidator contract.
+# Liquidation keeper: opens auctions, liquidates through the liquidator contract, and puts
+# the pool on ice when the issuer freezes it. Keys: the operator and the pool guardian.
 [Unit]
 Description=TBILL lending: liquidation keeper
 Wants=network-online.target
@@ -14,13 +15,19 @@ Environment=NODE_ENV=production
 EnvironmentFile=-/etc/tbill-lending.env
 # node and the stellar CLI, as found by install.sh
 Environment=PATH=@PATH@
+Environment=ALERT_STATE_DIR=@DIR@/services/.state
 ExecStart=@NODE@ src/keeper.js
 Restart=always
 RestartSec=10
+# Any stop that is not a clean shutdown (crash, kill, failed start) alerts; a crash loop
+# alerts at most every 15 minutes. With Restart=always the unit never reaches "failed",
+# so OnFailure= alone would stay silent.
+ExecStopPost=/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || exec @NODE@ scripts/alert.js %n "stopped ($$SERVICE_RESULT, $$EXIT_CODE $$EXIT_STATUS), restarting"'
+OnFailure=tbill-alert@%n.service
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=tbill-keeper
-# Hardening: read-only system, writes only to the service state directory.
+# Hardening: read-only system, writes only to the state directory.
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

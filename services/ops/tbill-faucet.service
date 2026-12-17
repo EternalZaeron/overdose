@@ -1,6 +1,8 @@
 # Faucet for judges: approves addresses for TBILL and sends test TBILL and tUSD.
-# Holds the issuer identities (stellar CLI store of the service user); put it behind
-# the same domain as the app so the browser reaches it at /api.
+# Runs as its own user (@FAUCET_USER@) whose stellar CLI store holds ONLY the two issuer
+# identities: the one internet-facing process cannot touch the oracle, pool or keeper keys,
+# and the publisher/keeper user never holds an issuer key. Put it behind the app's domain
+# (ops/Caddyfile.example) so the browser reaches it at /api.
 [Unit]
 Description=TBILL lending: faucet
 Wants=network-online.target
@@ -10,24 +12,33 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-User=@USER@
+User=@FAUCET_USER@
 WorkingDirectory=@DIR@/services
 Environment=NODE_ENV=production
 EnvironmentFile=-/etc/tbill-lending.env
 # node and the stellar CLI, as found by install.sh
 Environment=PATH=@PATH@
+Environment=ALERT_STATE_DIR=/var/lib/tbill-faucet
+Environment=FAUCET_STATE_DIR=/var/lib/tbill-faucet
+Environment=FAUCET_TRUST_PROXY=1
 ExecStart=@NODE@ src/faucet.js
 Restart=always
 RestartSec=10
+# Any stop that is not a clean shutdown (crash, kill, failed start) alerts; a crash loop
+# alerts at most every 15 minutes. With Restart=always the unit never reaches "failed",
+# so OnFailure= alone would stay silent.
+ExecStopPost=/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || exec @NODE@ scripts/alert.js %n "stopped ($$SERVICE_RESULT, $$EXIT_CODE $$EXIT_STATUS), restarting"'
+OnFailure=tbill-alert@%n.service
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=tbill-faucet
-# Hardening: read-only system, writes only to the service state directory.
+# Hardening: read-only system, writes only to the state directory.
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=@DIR@/services/.state
+StateDirectory=tbill-faucet
+StateDirectoryMode=0700
 
 [Install]
 WantedBy=multi-user.target

@@ -10,5 +10,9 @@ WorkingDirectory=@DIR@/services
 EnvironmentFile=-/etc/tbill-lending.env
 # node and the stellar CLI, as found by install.sh
 Environment=PATH=@PATH@
-ExecStart=@NODE@ scripts/alert.js %i
+ExecStart=@NODE@ scripts/alert.js %i failed
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@DIR@/services/.state
 SyslogIdentifier=tbill-alert
