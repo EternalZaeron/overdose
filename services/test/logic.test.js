@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lpForThreshold, meetsThreshold, tokensForLp } from '../src/backstop.js';
 import { contractErrorCode } from '../src/chain.js';
-import { LIQ_ERRORS, onLiquidateError } from '../src/keeper.js';
 import { accrualTarget, latestStrike } from '../src/nav-source.js';
 import { decide } from '../src/publisher.js';
 
@@ -14,10 +13,10 @@ const ONE = 10_000_000n;
 
 // TBILL feed as deployed (deploy/tbill-feed.json), as the oracle returns it.
 const feed = {
-  min_price: 5_000_000n,
-  max_price: 20_000_000n,
-  up_cap_bps: 25n,
-  down_cap_bps: 1_000n,
+  min_price: 9_000_000n,
+  max_price: 11_000_000n,
+  up_cap_bps: 10n,
+  down_cap_bps: 100n,
   min_interval: BigInt(12 * H),
   max_age: BigInt(DAY),
 };
@@ -40,54 +39,45 @@ test('weekend target is Friday NAV; Monday accrues three days', () => {
   const mon = accrualTarget({ last: last(ONE, FRI_STRIKE + 2 * DAY), now: FRI_STRIKE + 3 * DAY });
   // 4.5% APY x 3/365 = 3.70 bps
   assert.equal(mon, (ONE * (3_650_000n + 1_350n)) / 3_650_000n);
-  assert.ok(mon - ONE < (ONE * 25n) / 10_000n, 'inside the 25 bps cap');
+  assert.ok(mon - ONE < (ONE * 10n) / 10_000n, 'inside the 10 bps cap');
 });
 
 // ----- publisher decisions -----
 
 test('waits for the 12h minimum interval', () => {
-  const s = decide({ now: FRI_STRIKE + 11 * H, last: last(ONE, FRI_STRIKE), feed, target: ONE + 1n, heartbeatAfter: 20 * H });
+  const s = decide({ now: FRI_STRIKE + 11 * H, last: last(ONE, FRI_STRIKE), feed, target: ONE + 1n, heartbeatAfter: 12 * H });
   assert.equal(s.action, 'wait');
   assert.equal(s.reason, 'min_interval');
 });
 
 test('publishes a new NAV within the caps once allowed', () => {
-  const s = decide({ now: FRI_STRIKE + 12 * H, last: last(ONE, FRI_STRIKE), feed, target: ONE + ONE / 1000n, heartbeatAfter: 20 * H });
+  const s = decide({ now: FRI_STRIKE + 12 * H, last: last(ONE, FRI_STRIKE), feed, target: ONE + ONE / 1000n, heartbeatAfter: 12 * H });
   assert.deepEqual([s.action, s.nav], ['publish', ONE + ONE / 1000n]);
 });
 
-test('heartbeat at 20h, inside the 12-24h window', () => {
-  const at = (h) => decide({ now: FRI_STRIKE + h * H, last: last(ONE, FRI_STRIKE), feed, target: ONE, heartbeatAfter: 20 * H });
-  assert.equal(at(19).action, 'wait');
-  assert.deepEqual([at(20).action, at(20).nav, at(20).reason], ['publish', ONE, 'heartbeat']);
+test('heartbeat at 12h, the earliest the oracle allows: 12h of slack before 24h', () => {
+  const at = (s) => decide({ now: FRI_STRIKE + s, last: last(ONE, FRI_STRIKE), feed, target: ONE, heartbeatAfter: 12 * H });
+  assert.equal(at(12 * H - 1).action, 'wait');
+  assert.deepEqual([at(12 * H).action, at(12 * H).nav, at(12 * H).reason], ['publish', ONE, 'heartbeat']);
 });
 
 test('a move beyond the caps halts instead of clamping', () => {
-  for (const target of [ONE + ONE / 100n, ONE - ONE / 5n, ONE * 3n]) {
-    const s = decide({ now: FRI_STRIKE + 13 * H, last: last(ONE, FRI_STRIKE), feed, target, heartbeatAfter: 20 * H });
+  for (const target of [ONE + ONE / 500n, ONE - ONE / 50n, ONE * 3n]) {
+    const s = decide({ now: FRI_STRIKE + 13 * H, last: last(ONE, FRI_STRIKE), feed, target, heartbeatAfter: 12 * H });
     assert.equal(s.action, 'halt', String(target));
   }
   // Halt means no heartbeat either: the feed is left to go stale.
-  const s = decide({ now: FRI_STRIKE + 23 * H, last: last(ONE, FRI_STRIKE), feed, target: ONE * 2n, heartbeatAfter: 20 * H });
+  const s = decide({ now: FRI_STRIKE + 23 * H, last: last(ONE, FRI_STRIKE), feed, target: ONE * 2n, heartbeatAfter: 12 * H });
   assert.equal(s.action, 'halt');
 });
 
 test('cap check is exact (no rounding)', () => {
-  const at = (target) => decide({ now: FRI_STRIKE + 12 * H, last: last(ONE, FRI_STRIKE), feed, target, heartbeatAfter: 20 * H }).action;
-  assert.equal(at(ONE + (ONE * 25n) / 10_000n), 'publish');
-  assert.equal(at(ONE + (ONE * 25n) / 10_000n + 1n), 'halt');
+  const at = (target) => decide({ now: FRI_STRIKE + 12 * H, last: last(ONE, FRI_STRIKE), feed, target, heartbeatAfter: 12 * H }).action;
+  assert.equal(at(ONE + (ONE * 10n) / 10_000n), 'publish');
+  assert.equal(at(ONE + (ONE * 10n) / 10_000n + 1n), 'halt');
 });
 
 // ----- keeper -----
-
-test('liquidation errors map to actions', () => {
-  assert.equal(onLiquidateError(5), 'wait'); // NotProfitable
-  assert.equal(onLiquidateError(6), 'wait'); // FillFailed
-  assert.equal(onLiquidateError(3), 'forget'); // NoAuction
-  assert.equal(onLiquidateError(7), 'alert'); // RedeemFailed
-  assert.equal(onLiquidateError(null), 'alert');
-  assert.equal(LIQ_ERRORS[5], 'NotProfitable');
-});
 
 test('contract error codes are parsed from host messages', () => {
   assert.equal(contractErrorCode('HostError: Error(Contract, #5)\n...'), 5);

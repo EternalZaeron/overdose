@@ -23,7 +23,12 @@
 //!   changes settings or withdraws, and withdrawals go to the owner only.
 //! - Spending is capped by a single-ledger allowance of `max_spend`, reset to 0 afterwards.
 //! - A missing, already filled or deleted auction fails with `NoAuction` and changes nothing
-//!   (item 11). An auction with assets other than our fund/dollar pair is refused.
+//!   (item 11). The bid must be our dollar only; the lot may hold the fund, dollars, or
+//!   both (a borrower can post a little tUSD collateral and open such an auction on
+//!   themselves to lock out a fund-only filler), and both parts are withdrawn.
+//! - An auction past 400 blocks has a zero bid: it is filled without a repay request
+//!   (Blend refuses to repay nothing), so a late auction is still cleared by an authorized
+//!   filler and the seized fund still goes through the desk.
 //! - Pool and desk failures surface as `FillFailed` / `RedeemFailed` instead of an opaque
 //!   host error, so the keeper can tell "not yet" from "blocked".
 //! - An issuer freeze or clawback anywhere in the flow reverts the whole transaction
@@ -46,6 +51,8 @@ const USER_LIQUIDATION: u32 = 0;
 const WITHDRAW_COLLATERAL: u32 = 3;
 const REPAY: u32 = 5;
 const FILL_USER_LIQUIDATION: u32 = 6;
+/// Blend scales an auction's bid down to zero by this many blocks after it starts.
+const BID_GONE_AFTER: u32 = 400;
 /// "Withdraw everything": Blend caps a withdrawal at the position. Small enough that
 /// Blend's b-token conversion (amount x 1e12) cannot overflow.
 const WITHDRAW_ALL: i128 = 100_000_000_000_000_000_000; // 1e20
@@ -210,17 +217,19 @@ impl Liquidator {
         let fund = TokenClient::new(&e, &fund_id);
         let usd = TokenClient::new(&e, &usd_id);
 
-        // 0. The auction must exist and trade only our dollar debt for our fund collateral.
+        // 0. The auction must exist, take on only our dollar debt and pay out only our fund
+        //    and/or our dollar.
         let auction = match pool.try_get_auction(&USER_LIQUIDATION, &user) {
             Ok(Ok(a)) => a,
             _ => panic_with_error!(&e, LiquidatorError::NoAuction),
         };
-        let only = |m: &Map<Address, i128>, asset: &Address| {
-            !m.is_empty() && m.keys().iter().all(|k| &k == asset)
+        let within = |m: &Map<Address, i128>, allowed: &[&Address]| {
+            !m.is_empty() && m.keys().iter().all(|k| allowed.contains(&&k))
         };
-        if !only(&auction.bid, &usd_id) || !only(&auction.lot, &fund_id) {
+        if !within(&auction.bid, &[&usd_id]) || !within(&auction.lot, &[&fund_id, &usd_id]) {
             panic_with_error!(&e, LiquidatorError::UnsupportedAuction);
         }
+        let bid_left = e.ledger().sequence().saturating_sub(auction.block) < BID_GONE_AFTER;
 
         let usd_before = usd.balance(&me);
         let fund_before = fund.balance(&me);
@@ -228,24 +237,35 @@ impl Liquidator {
         // 1-3. Fill, repay, withdraw: one pool call. The pool pulls dollars through an
         // allowance of `max_spend` that expires this ledger and is cleared right after.
         usd.approve(&me, &pool_id, &max_spend, &e.ledger().sequence());
-        let requests = vec![
+        let mut requests = vec![
             &e,
             Request {
                 request_type: FILL_USER_LIQUIDATION,
                 address: user.clone(),
                 amount: fill_pct as i128,
             },
-            Request {
+        ];
+        if bid_left {
+            requests.push_back(Request {
                 request_type: REPAY,
                 address: usd_id.clone(),
                 amount: max_spend,
-            },
-            Request {
+            });
+        }
+        if auction.lot.contains_key(fund_id.clone()) {
+            requests.push_back(Request {
                 request_type: WITHDRAW_COLLATERAL,
                 address: fund_id.clone(),
                 amount: WITHDRAW_ALL,
-            },
-        ];
+            });
+        }
+        if auction.lot.contains_key(usd_id.clone()) {
+            requests.push_back(Request {
+                request_type: WITHDRAW_COLLATERAL,
+                address: usd_id.clone(),
+                amount: WITHDRAW_ALL,
+            });
+        }
         if !matches!(
             pool.try_submit_with_allowance(&me, &me, &me, &requests),
             Ok(Ok(_))
@@ -254,18 +274,24 @@ impl Liquidator {
         }
         usd.approve(&me, &pool_id, &0, &e.ledger().sequence());
 
+        // Net dollars out: repaid debt minus any dollar collateral seized. Negative when the
+        // seized dollars exceed the repay (late fill of a lot that holds dollars).
         let spent = usd_before - usd.balance(&me);
         let seized = fund.balance(&me) - fund_before;
 
         // 4. Value the seizure at the desk and require the profit before redeeming.
         let floor_bps: u32 = get(&e, DataKey::MinProfitBps);
-        let required = min_profit.max(ceil_bps(spent, floor_bps));
-        let desk_id: Address = get(&e, DataKey::Desk);
-        let desk = DeskClient::new(&e, &desk_id);
+        let required = min_profit.max(ceil_bps(spent.max(0), floor_bps));
         let min_out = spent + required;
         if seized <= 0 {
-            panic_with_error!(&e, LiquidatorError::NotProfitable);
+            // Dollars only: the seized dollars themselves must cover the repay and profit.
+            if min_out > 0 || (spent == 0 && required == 0) {
+                panic_with_error!(&e, LiquidatorError::NotProfitable);
+            }
+            return finish(&e, user, fill_pct, spent, 0, 0);
         }
+        let desk_id: Address = get(&e, DataKey::Desk);
+        let desk = DeskClient::new(&e, &desk_id);
         // No usable NAV at the desk means the seizure cannot be valued: refuse.
         // (Blend itself fills liquidations without reading the price.)
         let value = match desk.try_quote(&seized) {
@@ -288,26 +314,11 @@ impl Liquidator {
                 sub_invocations: vec![&e],
             }),
         ]);
-        let redeemed = match desk.try_redeem(&me, &seized, &min_out) {
+        let redeemed = match desk.try_redeem(&me, &seized, &min_out.max(0)) {
             Ok(Ok(v)) => v,
             _ => panic_with_error!(&e, LiquidatorError::RedeemFailed),
         };
-
-        Liquidated {
-            user,
-            fill_pct,
-            spent,
-            seized,
-            redeemed,
-        }
-        .publish(&e);
-        bump(&e);
-        Liquidation {
-            spent,
-            seized,
-            redeemed,
-            profit: redeemed - spent,
-        }
+        finish(&e, user, fill_pct, spent, seized, redeemed)
     }
 
     // ----- owner -----
@@ -347,6 +358,31 @@ impl Liquidator {
 
     pub fn min_profit_bps(e: Env) -> u32 {
         get(&e, DataKey::MinProfitBps)
+    }
+}
+
+fn finish(
+    e: &Env,
+    user: Address,
+    fill_pct: u32,
+    spent: i128,
+    seized: i128,
+    redeemed: i128,
+) -> Liquidation {
+    Liquidated {
+        user,
+        fill_pct,
+        spent,
+        seized,
+        redeemed,
+    }
+    .publish(e);
+    bump(e);
+    Liquidation {
+        spent,
+        seized,
+        redeemed,
+        profit: redeemed - spent,
     }
 }
 

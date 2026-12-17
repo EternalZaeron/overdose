@@ -32,6 +32,7 @@ fn desk_cfg() -> DeskConfig {
         fee_bps: 50, // 0.5%
         window: DAY,
         window_cap: 10_000 * ONE,
+        liquidator_cap: 20_000 * ONE,
     }
 }
 
@@ -254,6 +255,81 @@ fn window_cap_limits_payouts() {
 }
 
 #[test]
+fn window_remaining_never_goes_negative() {
+    let t = setup();
+    t.redeem(9_000 * ONE, 0).unwrap();
+    // The admin lowers the cap below what this window already paid.
+    t.desk.set_config(&DeskConfig {
+        window_cap: 1_000 * ONE,
+        ..desk_cfg()
+    });
+    assert_eq!(t.desk.window_remaining(), 0);
+    assert_eq!(t.redeem(ONE, 0), Err(DeskError::WindowLimit));
+}
+
+// ----- liquidator quota (review: holders draining the desk block liquidations) -----
+
+/// A liquidator address the issuer has authorized, holding TBILL to redeem.
+fn with_liquidator(t: &T) -> Address {
+    let liq = Address::generate(&t.e);
+    t.tbill_admin.set_authorized(&liq, &true);
+    t.tbill_admin.mint(&liq, &(50_000 * ONE));
+    t.desk.set_liquidator(&liq);
+    assert_eq!(t.desk.liquidator(), Some(liq.clone()));
+    liq
+}
+
+#[test]
+fn liquidator_has_its_own_quota() {
+    let t = setup();
+    let liq = with_liquidator(&t);
+    // Alice uses up the shared window...
+    t.redeem(9_800 * ONE, 0).unwrap();
+    assert_eq!(t.redeem(200 * ONE, 0), Err(DeskError::WindowLimit));
+    // ...and the liquidator still redeems, against its own cap.
+    let paid = t.desk.redeem(&liq, &(15_000 * ONE), &0);
+    assert_eq!(t.desk.liquidator_remaining(), desk_cfg().liquidator_cap - paid);
+    // Its own cap holds: 5,000 more TBILL would pay > the 4,775 left.
+    assert_eq!(
+        t.desk.try_redeem(&liq, &(5_000 * ONE), &0),
+        Err(Ok(DeskError::WindowLimit.into()))
+    );
+    // A day later both windows are fresh.
+    t.e.ledger().set_timestamp(START + DAY);
+    t.oracle.admin_set_nav(&t.tbill.address, &(ONE * 102 / 100));
+    assert_eq!(t.desk.liquidator_remaining(), desk_cfg().liquidator_cap);
+    assert_eq!(t.desk.window_remaining(), desk_cfg().window_cap);
+}
+
+#[test]
+fn holders_cannot_take_the_liquidators_dollars() {
+    let t = setup();
+    let liq = with_liquidator(&t);
+    // Desk holds $25,000; $20,000 of it is held back for the liquidator.
+    t.desk.withdraw(&t.usd.address, &t.admin, &(75_000 * ONE));
+    // $9,134 would leave $15,866 < $20,000: refused, nothing moves.
+    let before = t.balances();
+    assert_eq!(t.redeem(9_000 * ONE, 0), Err(DeskError::NoLiquidity));
+    assert_eq!(t.balances(), before);
+    // What leaves the reserve whole goes through.
+    t.redeem(4_000 * ONE, 0).unwrap();
+    assert!(t.usd.balance(&t.desk.address) >= desk_cfg().liquidator_cap);
+    // The liquidator can take its full quota.
+    let paid = t.desk.redeem(&liq, &(19_000 * ONE), &0);
+    assert!(paid > 19_000 * ONE);
+    // With the quota used, the reserve is released to other holders.
+    assert_eq!(t.desk.liquidator_remaining(), desk_cfg().liquidator_cap - paid);
+}
+
+#[test]
+fn no_reserve_before_a_liquidator_is_named() {
+    let t = setup();
+    t.desk.withdraw(&t.usd.address, &t.admin, &(91_000 * ONE));
+    assert_eq!(t.desk.liquidator_remaining(), 0);
+    t.redeem(8_000 * ONE, 0).unwrap();
+}
+
+#[test]
 fn empty_desk_refuses_cleanly() {
     let t = setup();
     t.desk.withdraw(&t.usd.address, &t.admin, &(99_990 * ONE));
@@ -317,6 +393,11 @@ fn admin_only_paths() {
     t.sign_as(&eve, "set_config", args);
     assert!(t.desk.try_set_config(&loose).is_err());
 
+    let args = (eve.clone(),).into_val(&t.e);
+    t.sign_as(&eve, "set_liquidator", args);
+    assert!(t.desk.try_set_liquidator(&eve).is_err());
+    assert_eq!(t.desk.liquidator(), None);
+
     let args = (true,).into_val(&t.e);
     t.sign_as(&eve, "set_paused", args);
     assert!(t.desk.try_set_paused(&true).is_err());
@@ -358,6 +439,10 @@ fn config_limits() {
         },
         DeskConfig {
             window_cap: 0,
+            ..desk_cfg()
+        },
+        DeskConfig {
+            liquidator_cap: -1,
             ..desk_cfg()
         },
     ] {

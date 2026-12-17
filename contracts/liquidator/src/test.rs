@@ -45,7 +45,7 @@ const HOUR: u64 = 3_600;
 const DAY: u64 = 24 * HOUR;
 const START: u64 = 1_797_609_600; // Friday 2026-12-18 16:00 UTC
 const NAV_START: i128 = ONE; // $1.00
-const NAV_WRITTEN_DOWN: i128 = ONE * 85 / 100; // $0.85
+const NAV_WRITTEN_DOWN: i128 = ONE * 90 / 100; // $0.90, the oracle's lower bound
 
 // ----- deployment configs (deploy/*.json): the tests run the exact values we deploy -----
 
@@ -115,6 +115,7 @@ fn desk_cfg() -> DeskConfig {
         fee_bps: u(&j["fee_bps"]),
         window: j["window"].as_u64().unwrap(),
         window_cap: i(&j["window_cap"]),
+        liquidator_cap: i(&j["liquidator_cap"]),
     }
 }
 fn min_profit_bps() -> u32 {
@@ -131,6 +132,8 @@ struct Scenario {
     lender_supply: i128,
     desk_liquidity: i128,
     liquidator_inventory: i128,
+    /// tUSD Alice also posts as collateral (c_factor 0: it adds no borrowing power).
+    alice_usd_collateral: i128,
 }
 
 impl Default for Scenario {
@@ -139,10 +142,11 @@ impl Default for Scenario {
             nav: NAV_START,
             nav_after: NAV_WRITTEN_DOWN,
             collateral: 10_000 * ONE,
-            borrow: 8_000 * ONE,
+            borrow: 8_400 * ONE,
             lender_supply: 100_000 * ONE,
             desk_liquidity: 100_000 * ONE,
             liquidator_inventory: 20_000 * ONE,
+            alice_usd_collateral: 0,
         }
     }
 }
@@ -313,6 +317,15 @@ fn setup_with(sc: Scenario) -> T {
         &alice,
         &vec![&e, breq(2, &tbill, sc.collateral), breq(4, &usd, sc.borrow)],
     );
+    if sc.alice_usd_collateral > 0 {
+        usd_sac.mint(&alice, &sc.alice_usd_collateral);
+        pool.submit(
+            &alice,
+            &alice,
+            &alice,
+            &vec![&e, breq(2, &usd, sc.alice_usd_collateral)],
+        );
+    }
 
     // --- redemption desk and liquidator, both authorized by the issuer ---
     let desk_id = e.register(
@@ -344,8 +357,14 @@ fn setup_with(sc: Scenario) -> T {
     );
     tbill_admin.set_authorized(&liq_id, &true);
     usd_sac.mint(&liq_id, &sc.liquidator_inventory);
+    RedemptionDeskClient::new(&e, &desk_id).set_liquidator(&liq_id);
 
     // --- NAV write-down: Alice is now under water and gets an auction ---
+    // The lot holds every collateral Alice has: TBILL, plus tUSD if she posted some.
+    let mut lot = vec![&e, tbill.clone()];
+    if sc.alice_usd_collateral > 0 {
+        lot.push_back(usd.clone());
+    }
     oracle.admin_set_nav(&tbill, &sc.nav_after);
     let auction_pct = [100u32, 90, 80, 70, 60, 50, 40, 30]
         .into_iter()
@@ -354,7 +373,7 @@ fn setup_with(sc: Scenario) -> T {
                 &0,
                 &alice,
                 &vec![&e, usd.clone()],
-                &vec![&e, tbill.clone()],
+                &lot,
                 pct,
             )
             .is_ok()
@@ -755,7 +774,108 @@ fn owner_settings() {
     assert_eq!(t.liq.operator(), new_op);
 }
 
-// ----- limits line up (pool supply cap vs desk window) -----
+// ----- late auctions (review: no fill after 400 blocks meant bad debt) -----
+
+#[test]
+fn late_auction_is_still_cleared() {
+    // Past 400 blocks Blend's bid is zero: nothing to repay, the whole lot is free.
+    // Repaying zero is an error in Blend, so the liquidator must not ask for it.
+    // Counted the way Blend counts: from the auction's `block` (creation ledger + 1).
+    for blocks in [400u32, 450, 500, 900] {
+        let t = setup();
+        let target = t.auction().unwrap().block + blocks;
+        t.blocks(target - t.e.ledger().sequence());
+        let before = t.snapshot();
+        let r = t
+            .liquidate(100, 20_000 * ONE)
+            .unwrap_or_else(|e| panic!("block {blocks}: {e:?}"));
+        let after = t.snapshot();
+        assert_eq!(r.spent, 0, "block {blocks}: no debt taken on");
+        assert_eq!(r.seized, 10_000 * ONE, "block {blocks}: the whole lot");
+        assert_eq!(r.profit, r.redeemed);
+        assert_eq!(after.liq_usd, before.liq_usd + r.redeemed);
+        assert_eq!(after.liq_tbill, before.liq_tbill);
+        assert!(!after.liq_has_positions);
+        assert!(t.auction().is_none());
+        assert_eq!(t.usd.allowance(&t.liq.address, &t.pool.address), 0);
+    }
+}
+
+#[test]
+fn late_partial_fill_then_rest() {
+    let t = setup();
+    t.blocks(451);
+    let a = t.liquidate(40, 20_000 * ONE).unwrap();
+    assert!(t.auction().is_some());
+    let b = t.liquidate(100, 20_000 * ONE).unwrap();
+    assert!(t.auction().is_none());
+    assert_eq!(a.seized + b.seized, 10_000 * ONE);
+}
+
+// ----- lot with dollars (review: self-opened auction locks out a fund-only filler) -----
+
+fn mixed_lot() -> T {
+    setup_with(Scenario {
+        alice_usd_collateral: 100 * ONE,
+        ..Scenario::default()
+    })
+}
+
+#[test]
+fn lot_with_dollars_is_taken_whole() {
+    let t = mixed_lot();
+    let lot = t.auction().unwrap().lot;
+    assert_eq!(lot.len(), 2, "TBILL and tUSD in the lot");
+    t.blocks(300);
+    let before = t.snapshot();
+    let r = t.liquidate(100, 20_000 * ONE).unwrap();
+    t.assert_clean_success(&before, &r);
+    assert!(t.auction().is_none());
+    // Alice keeps neither collateral.
+    assert!(t.pool.get_positions(&t.alice).collateral.is_empty());
+}
+
+#[test]
+fn lot_with_dollars_late() {
+    let t = mixed_lot();
+    t.blocks(450);
+    let before = t.snapshot();
+    let r = t.liquidate(100, 20_000 * ONE).unwrap();
+    // The seized dollars come back as a negative spend.
+    assert!(r.spent < 0);
+    assert_eq!(r.seized, 10_000 * ONE);
+    let after = t.snapshot();
+    assert_eq!(after.liq_usd, before.liq_usd + r.profit);
+    assert!(!after.liq_has_positions);
+}
+
+// ----- desk quota (review: holders draining the desk) -----
+
+#[test]
+fn holders_draining_the_desk_do_not_block_liquidation() {
+    // The desk is funded for both: the holders' window plus the liquidator's quota.
+    let t = setup_with(Scenario {
+        desk_liquidity: desk_cfg().window_cap + desk_cfg().liquidator_cap,
+        ..Scenario::default()
+    });
+    t.blocks(300);
+    // Bob, authorized, redeems as much as the shared window allows.
+    let bob = Address::generate(&t.e);
+    t.tbill_admin.set_authorized(&bob, &true);
+    t.tbill_admin.mint(&bob, &(1_000_000 * ONE));
+    let mut chunk = 10_000 * ONE;
+    while chunk >= ONE {
+        if t.desk.try_redeem(&bob, &chunk, &0).is_err() {
+            chunk /= 2;
+        }
+    }
+    assert!(t.desk.window_remaining() < 2 * ONE);
+    let before = t.snapshot();
+    let r = t.liquidate(100, 20_000 * ONE).unwrap();
+    t.assert_clean_success(&before, &r);
+}
+
+// ----- limits line up (pool supply cap vs desk quota) -----
 
 /// The most the desk can ever owe for one pool's worth of TBILL: every TBILL the pool can
 /// hold, at the highest NAV the oracle accepts, minus the desk fee.
@@ -766,18 +886,18 @@ fn max_desk_payout() -> i128 {
 }
 
 #[test]
-fn supply_cap_fits_the_desk_window() {
+fn supply_cap_fits_the_liquidator_quota() {
     // TBILL cannot be borrowed (l_factor 0), so its b-rate never grows and the pool never
     // holds more TBILL than the supply cap: no liquidation can seize more than that.
     let tbill = reserve_cfg("TBILL");
     assert_eq!(tbill.l_factor, 0, "TBILL must not be borrowable");
     assert!(
-        max_desk_payout() <= desk_cfg().window_cap,
-        "supply cap {} TBILL at NAV {} pays {} > window cap {}",
+        max_desk_payout() <= desk_cfg().liquidator_cap,
+        "supply cap {} TBILL at NAV {} pays {} > liquidator quota {}",
         tbill.supply_cap,
         tbill_feed().max_price,
         max_desk_payout(),
-        desk_cfg().window_cap
+        desk_cfg().liquidator_cap
     );
 }
 
@@ -809,15 +929,16 @@ fn largest_possible_liquidation_clears_the_desk() {
         * reserve_cfg("TUSD").l_factor as i128
         / ONE;
     let borrow = max_borrow * 99 / 100;
-    let window_cap = desk_cfg().window_cap;
+    let quota = desk_cfg().liquidator_cap;
     let t = setup_with(Scenario {
         nav,
         nav_after,
         collateral: cap,
         borrow,
         lender_supply: borrow * 2,
-        desk_liquidity: window_cap,
+        desk_liquidity: quota,
         liquidator_inventory: borrow * 2,
+        alice_usd_collateral: 0,
     });
     assert_eq!(t.auction_pct, 100);
     t.blocks(399);
@@ -825,12 +946,12 @@ fn largest_possible_liquidation_clears_the_desk() {
     let r = t.liquidate(100, borrow * 2).unwrap();
     t.assert_clean_success(&before, &r);
     assert_eq!(r.seized, cap, "the whole supply cap went through the desk");
-    assert!(r.redeemed <= window_cap);
-    assert_eq!(t.desk.window_remaining(), window_cap - r.redeemed);
+    assert!(r.redeemed <= quota);
+    assert_eq!(t.desk.liquidator_remaining(), quota - r.redeemed);
     std::println!(
-        "largest liquidation: seized {} TBILL, desk paid {} of {} window cap",
+        "largest liquidation: seized {} TBILL, desk paid {} of {} liquidator quota",
         r.seized,
         r.redeemed,
-        window_cap
+        quota
     );
 }

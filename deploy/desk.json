@@ -1,5 +1,6 @@
 {
   "fee_bps": 50,
   "window": 86400,
-  "window_cap": "2000000000000"
+  "window_cap": "500000000000",
+  "liquidator_cap": "2000000000000"
 }

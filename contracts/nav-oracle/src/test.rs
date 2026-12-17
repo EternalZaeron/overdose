@@ -763,8 +763,9 @@ fn feed_left_idle_past_ttl_comes_back_stale() {
 
 // ----- deployment config for the TBILL feed (deploy/tbill-feed.json) -----
 
-/// The exact config `set_feed` gets at deploy: 7-decimal prices in [0.50, 2.00],
-/// +0.25% / -10% per update, one update per 12h at most, stale after 24h.
+/// The exact config `set_feed` gets at deploy: 7-decimal prices in [0.90, 1.10] (about
+/// +-10% around today's NAV; the admin moves the band with `set_feed` as the fund accrues),
+/// +0.10% / -1% per update, one update per 12h at most, stale after 24h.
 fn tbill_cfg() -> NavConfig {
     let j: serde_json::Value =
         serde_json::from_str(include_str!("../../../deploy/tbill-feed.json")).unwrap();
@@ -786,15 +787,15 @@ fn tbill_cfg() -> NavConfig {
 #[test]
 fn tbill_config_values() {
     let cfg = tbill_cfg();
-    assert_eq!((cfg.min_price, cfg.max_price), (ONE / 2, 2 * ONE));
-    assert_eq!((cfg.up_cap_bps, cfg.down_cap_bps), (25, 1_000));
+    assert_eq!((cfg.min_price, cfg.max_price), (ONE * 9 / 10, ONE * 11 / 10));
+    assert_eq!((cfg.up_cap_bps, cfg.down_cap_bps), (10, 100));
     assert_eq!((cfg.min_interval, cfg.max_age), (12 * HOUR, DAY));
     let t = setup();
     t.c.set_feed(&t.fund, &cfg); // passes validation
 }
 
 #[test]
-fn tbill_stolen_key_moves_price_at_most_half_percent_a_day() {
+fn tbill_stolen_key_moves_price_at_most_a_fifth_of_a_percent_a_day() {
     let t = setup();
     t.c.set_feed(&t.fund, &tbill_cfg());
     // Worst case: the key is stolen at a moment it may publish right away
@@ -804,19 +805,47 @@ fn tbill_stolen_key_moves_price_at_most_half_percent_a_day() {
     for minute in (0..24 * 60).step_by(10) {
         t.at(stolen_at + minute * 60);
         let p = t.c.last_nav(&t.fund).unwrap().price;
-        // Anything above +0.25% is refused outright ...
-        if t.publish(p * 10_026 / 10_000) == Err(OracleError::TooSoon) {
+        // Anything above +0.10% is refused outright ...
+        if t.publish(p * 10_011 / 10_000) == Err(OracleError::TooSoon) {
             continue;
         }
         // ... so the thief takes exactly the cap, whenever the 12h interval allows.
-        if t.publish(p * 10_025 / 10_000).is_ok() {
+        if t.publish(p * 10_010 / 10_000).is_ok() {
             accepted += 1;
         }
     }
-    // Two updates fit in 24h (at 0h and 12h): 1.0025^2 = +0.500625%.
+    // Two updates fit in 24h (at 0h and 12h): 1.001^2 = +0.2001%.
     assert_eq!(accepted, 2);
-    assert!(t.last_price() <= ONE * 100_500_625 / 100_000_000);
-    assert!(t.last_price() > ONE * 1_005 / 1_000 - 1);
+    assert!(t.last_price() <= ONE * 1_002_001 / 1_000_000);
+    assert!(t.last_price() > ONE * 1_002 / 1_000 - 1);
+}
+
+#[test]
+fn tbill_stolen_key_cannot_force_liquidations_in_a_day() {
+    // Liquidation starts at LTV 85.5%; a borrower at the 2% UI buffer sits ~2% above it.
+    // A stolen key gets at most two -1% steps a day: -1.99%, and the next day's
+    // heartbeat check (NAV older than 22h alerts) leaves time to rotate the key.
+    let t = setup();
+    t.c.set_feed(&t.fund, &tbill_cfg());
+    let stolen_at = FRIDAY_4PM + 12 * HOUR;
+    t.at(stolen_at);
+    assert_eq!(t.publish(ONE * 98 / 100), Err(OracleError::MoveTooLarge));
+    t.publish(ONE * 99 / 100).unwrap();
+    t.after(12 * HOUR);
+    t.publish(ONE * 99 * 99 / 10_000).unwrap();
+    assert_eq!(t.last_price(), ONE * 9_801 / 10_000);
+}
+
+#[test]
+fn tbill_admin_cannot_leave_the_band() {
+    // A stolen admin key could otherwise mark NAV at 2.0 and borrow 1.7x the collateral.
+    let t = setup();
+    t.c.set_feed(&t.fund, &tbill_cfg());
+    for bad in [ONE * 11 / 10 + 1, ONE * 9 / 10 - 1, 2 * ONE] {
+        assert_eq!(t.admin_publish(bad), Err(OracleError::OutOfBounds), "{bad}");
+    }
+    t.admin_publish(ONE * 11 / 10).unwrap();
+    t.admin_publish(ONE * 9 / 10).unwrap();
 }
 
 #[test]

@@ -11,6 +11,10 @@
 //! - No usable NAV (stale, missing, non-positive) means no redemption: fails closed.
 //! - Payouts are capped per time window, so a wrong NAV or a drained key cannot empty the
 //!   desk in one go.
+//! - The liquidator of last resort has its own quota per window, and other holders cannot
+//!   take the desk's dollars below what is left of it: an authorized holder redeeming a
+//!   lot cannot block liquidations (review finding: drain the window right after a NAV
+//!   drop, then take the auctions at a bigger discount).
 //! - Only the admin changes the fee, the window or the cap, pauses the desk, or moves its
 //!   funds out. The token and oracle addresses are fixed at deploy.
 //! - The fund token enforces the issuer's rules itself: a holder that is not authorized,
@@ -56,8 +60,13 @@ pub struct DeskConfig {
     pub fee_bps: u32,
     /// Length of the payout window, in seconds.
     pub window: u64,
-    /// Most dollars (in the dollar token's units) paid out within one window.
+    /// Most dollars (in the dollar token's units) paid out to holders other than the
+    /// liquidator within one window.
     pub window_cap: i128,
+    /// Most dollars paid out to the liquidator within one window. This much of the desk's
+    /// balance (minus what the liquidator already took this window) is held back from
+    /// everyone else. 0 reserves nothing.
+    pub liquidator_cap: i128,
 }
 
 /// Payouts in the current fixed window.
@@ -69,6 +78,7 @@ pub struct WindowState {
 }
 
 #[contracttype]
+#[derive(Clone)]
 enum DataKey {
     Admin,
     Fund,
@@ -77,6 +87,10 @@ enum DataKey {
     Config,
     Window,
     Paused,
+    /// The liquidator of last resort, once the admin has set it.
+    Liquidator,
+    /// Payouts to the liquidator in its own window.
+    LiquidatorWindow,
 }
 
 #[contracterror]
@@ -129,13 +143,12 @@ impl RedemptionDesk {
         s.set(&DataKey::Usd, &usd);
         s.set(&DataKey::Oracle, &oracle);
         s.set(&DataKey::Config, &config);
-        s.set(
-            &DataKey::Window,
-            &WindowState {
-                start: e.ledger().timestamp(),
-                paid: 0,
-            },
-        );
+        let fresh = WindowState {
+            start: e.ledger().timestamp(),
+            paid: 0,
+        };
+        s.set(&DataKey::Window, &fresh);
+        s.set(&DataKey::LiquidatorWindow, &fresh);
         s.set(&DataKey::Paused, &false);
         bump(&e);
     }
@@ -159,23 +172,28 @@ impl RedemptionDesk {
             panic_with_error!(&e, DeskError::Slippage);
         }
 
-        let now = e.ledger().timestamp();
-        let mut w: WindowState = get(&e, DataKey::Window);
-        if now >= w.start.saturating_add(cfg.window) {
-            w = WindowState {
-                start: now,
-                paid: 0,
-            };
-        }
-        w.paid += usd_out;
-        if w.paid > cfg.window_cap {
+        // The liquidator draws on its own quota; everyone else on the shared window and
+        // only from dollars above the liquidator's unused quota.
+        let is_liquidator =
+            e.storage().instance().get::<_, Address>(&DataKey::Liquidator) == Some(holder.clone());
+        let (key, cap, held_back) = if is_liquidator {
+            (DataKey::LiquidatorWindow, cfg.liquidator_cap, 0)
+        } else {
+            (DataKey::Window, cfg.window_cap, liquidator_remaining(&e, &cfg))
+        };
+        let mut w = current_window(&e, key.clone(), &cfg);
+        w.paid = w
+            .paid
+            .checked_add(usd_out)
+            .unwrap_or_else(|| panic_with_error!(&e, DeskError::Overflow));
+        if w.paid > cap {
             panic_with_error!(&e, DeskError::WindowLimit);
         }
-        e.storage().instance().set(&DataKey::Window, &w);
+        e.storage().instance().set(&key, &w);
 
         let desk = e.current_contract_address();
         let usd = TokenClient::new(&e, &get(&e, DataKey::Usd));
-        if usd.balance(&desk) < usd_out {
+        if usd.balance(&desk) < usd_out.saturating_add(held_back) {
             panic_with_error!(&e, DeskError::NoLiquidity);
         }
         // Fund token first: an unauthorized or frozen holder stops here, before any payout.
@@ -211,6 +229,21 @@ impl RedemptionDesk {
         bump(&e);
     }
 
+    /// Name the liquidator of last resort, which redeems against `liquidator_cap`.
+    /// It is deployed after the desk (its constructor takes the desk), hence a setter.
+    pub fn set_liquidator(e: Env, liquidator: Address) {
+        admin(&e).require_auth();
+        e.storage().instance().set(&DataKey::Liquidator, &liquidator);
+        e.storage().instance().set(
+            &DataKey::LiquidatorWindow,
+            &WindowState {
+                start: e.ledger().timestamp(),
+                paid: 0,
+            },
+        );
+        bump(&e);
+    }
+
     /// Emergency stop, no timelock (SECURITY-NOTES.md item 14).
     pub fn set_paused(e: Env, paused: bool) {
         admin(&e).require_auth();
@@ -231,15 +264,22 @@ impl RedemptionDesk {
         get(&e, DataKey::Config)
     }
 
-    /// Dollars still payable in the current window.
+    /// Dollars still payable to holders other than the liquidator in the current window
+    /// (ignores liquidity).
     pub fn window_remaining(e: Env) -> i128 {
         let cfg: DeskConfig = get(&e, DataKey::Config);
-        let w: WindowState = get(&e, DataKey::Window);
-        if e.ledger().timestamp() >= w.start.saturating_add(cfg.window) {
-            cfg.window_cap
-        } else {
-            cfg.window_cap - w.paid
-        }
+        let w = current_window(&e, DataKey::Window, &cfg);
+        (cfg.window_cap - w.paid).max(0)
+    }
+
+    /// Dollars still payable to the liquidator in its current window (ignores liquidity).
+    pub fn liquidator_remaining(e: Env) -> i128 {
+        let cfg: DeskConfig = get(&e, DataKey::Config);
+        liquidator_remaining(&e, &cfg)
+    }
+
+    pub fn liquidator(e: Env) -> Option<Address> {
+        e.storage().instance().get(&DataKey::Liquidator)
     }
 
     pub fn paused(e: Env) -> bool {
@@ -277,8 +317,28 @@ fn bump(e: &Env) {
         .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
+/// The stored window for `key`, or a fresh one if it has run out.
+fn current_window(e: &Env, key: DataKey, cfg: &DeskConfig) -> WindowState {
+    let now = e.ledger().timestamp();
+    let w: WindowState = get(e, key);
+    if now >= w.start.saturating_add(cfg.window) {
+        WindowState { start: now, paid: 0 }
+    } else {
+        w
+    }
+}
+
+/// Unused liquidator quota in its current window; 0 while no liquidator is set.
+fn liquidator_remaining(e: &Env, cfg: &DeskConfig) -> i128 {
+    if !e.storage().instance().has(&DataKey::Liquidator) {
+        return 0;
+    }
+    let w = current_window(e, DataKey::LiquidatorWindow, cfg);
+    (cfg.liquidator_cap - w.paid).max(0)
+}
+
 fn validate(e: &Env, c: &DeskConfig) {
-    if c.fee_bps > MAX_FEE_BPS || c.window == 0 || c.window_cap <= 0 {
+    if c.fee_bps > MAX_FEE_BPS || c.window == 0 || c.window_cap <= 0 || c.liquidator_cap < 0 {
         panic_with_error!(e, DeskError::BadConfig);
     }
 }

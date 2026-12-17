@@ -2,7 +2,7 @@
   "name": "TBILL Lending",
   "backstop_take_rate": 1000000,
   "max_positions": 4,
-  "min_collateral": "10000000",
+  "min_collateral": "1000000000",
   "reserves": [
     {
       "asset": "TBILL",

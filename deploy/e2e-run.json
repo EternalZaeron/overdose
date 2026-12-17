@@ -1,148 +1,149 @@
 {
   "network": "testnet",
-  "startedAt": "2026-12-17T15:37:22.687Z",
+  "startedAt": "2026-12-17T18:18:35.576Z",
   "contracts": {
     "tbill": "CAW6DKGMGPP3WGOPNOF7GZLACHQGQTWQOBZE3FNUOMRI6QK3EQ2XCMCI",
     "tusd": "CB2LB7JVV67TNQUTZCQUZMCMRDYUUA3HBCRRU4TULM7XLFAEVH6W76NJ",
     "oracle": "CDP74WDX22RWC2SLWBACGG5ZRU6K6MWG4RCC25S3LITVPJKJYMT75VNE",
     "pool": "CCABJ4CBJD7V5XHYVYWATH5LBR7VSI2RPCUWF5CXKXUDM5YXMEFTU2OJ",
-    "desk": "CDBTCFKSCJIOSF6OX3GBPP5VSORY365COLUEMSTIWXQGFGZUGGTHNXS2",
-    "liquidator": "CATILMUDWHXF3PJBF4RJBYXFTKQEWRFFPGDHXSG76HCNYF6EA4B6SVLI"
+    "desk": "CC4LYUCSYSHADMJQJCSYLZ4AOYAQZKW36NM5DAZIFZSU6NCR5A46FQZY",
+    "liquidator": "CDBARHC2K4HTPLSVOO3WVJ47XFNFTMRYBJK67WMWILIV4YFAT73CPWZA"
   },
   "steps": [
     {
       "scenario": "after",
-      "actor": "e2e-lender",
-      "action": "trustline tUSD",
-      "hash": "c70774ea13c4bab0368aed9e50af4ab4d30ed8ca2403403a48b32538f9b80b76",
-      "ledger": 6299645
+      "actor": "borrower",
+      "action": "new account GCVKQZ… (friendbot)",
+      "hash": null,
+      "ledger": null
     },
     {
       "scenario": "after",
-      "actor": "tUSD issuer",
-      "action": "mint 50,000 tUSD to e2e-lender",
-      "hash": "0a221ed9db241ec7b04d0e5763d8777c2e6f34d145412a036a4b4bdff12b8781",
-      "ledger": 6299646
-    },
-    {
-      "scenario": "after",
-      "actor": "e2e-lender",
-      "action": "supply 50,000 tUSD to the pool",
-      "hash": "ab59477d358eec52ab3c9720e1ee88c0e94bd617ea3439407685114246a104c0",
-      "ledger": 6299647
-    },
-    {
-      "scenario": "after",
-      "actor": "e2e-alice",
-      "action": "trustlines TBILL + tUSD",
-      "hash": "50d8dddb3a6d5df54688aa8ecea2f11e615521523b3642892db4dff38d7878ec",
-      "ledger": 6299648
+      "actor": "borrower",
+      "action": "trustlines TBILL + TUSD",
+      "hash": "b5c461ccad1100404fad3d5ba855e8340e9f0a9c45b4d5455dc217ca67a6aa9c",
+      "ledger": 6300768
     },
     {
       "scenario": "after",
       "actor": "TBILL issuer",
-      "action": "authorize e2e-alice",
-      "hash": "6aa7ab74d2724a06017f60e4a8a4bc22d9e6d9f7cd366d2b979423e96ec0be5f",
-      "ledger": 6299649
+      "action": "authorize the borrower",
+      "hash": "b0187ef7c828058a161e32a5c19a9f55d27fb67396b31b601efa8a75aabd4eb3",
+      "ledger": 6300769
     },
     {
       "scenario": "after",
       "actor": "TBILL issuer",
-      "action": "mint 10,000 TBILL to e2e-alice",
-      "hash": "014248f461a3bf1484f4e7801622316975bccd249d4deff9f15a4bc103ec8e8d",
-      "ledger": 6299650
+      "action": "mint 10,000 TBILL to the borrower",
+      "hash": "d366869431e3b3206871c67c38ce7f8ec9e421f0dfca878d89a759c9edb7c567",
+      "ledger": 6300770
     },
     {
       "scenario": "after",
-      "actor": "e2e-alice",
-      "action": "supply 10,000 TBILL, borrow 8,000 tUSD",
-      "hash": "92e3006a798c3e9d81d046042f32251bb185e1c82a0f41c80d8ba76807709777",
-      "ledger": 6299651
+      "actor": "borrower",
+      "action": "supply 10,000 TBILL, borrow 8,400 tUSD",
+      "hash": "29d9ac99476aaa60dc212c930efb46700128955de93dc84b6fcd46316c46510f",
+      "ledger": 6300771
     },
     {
       "scenario": "after",
       "actor": "oracle admin",
-      "action": "admin_set_nav 0.85",
-      "hash": "94de0f8d5e0057c9ac7f71d1bdcc70b28ebaa53d88cff614fdd446c6ca5e9d56",
-      "ledger": 6299652
+      "action": "admin_set_nav 0.9",
+      "hash": "07a59139dac57eded78954d38f5381ba0967f22ebbc71511e29bb3df9599d5d5",
+      "ledger": 6300772
     },
     {
       "scenario": "after",
       "actor": "keeper",
-      "action": "new_auction 100% on e2e-alice",
-      "hash": "a587d1110a75fe8f04ae403071b16b11813e889cfca14343934ac479901ca74f",
-      "ledger": 6299654
+      "action": "new_auction 96% on the borrower",
+      "hash": "40f821af18ca775f40d3a32801eb04885590c352619f718c86aa07e44c530e3c",
+      "ledger": 6300775
     },
     {
       "scenario": "after",
       "actor": "keeper → liquidator",
       "action": "liquidate: fill + repay + withdraw + redeem at desk",
-      "hash": "37db3b436ad7391b43f54304164ad11c6fb35b109de932cd9d1979169e239083",
-      "ledger": 6299848,
-      "spent": "80000049975",
-      "seized": "96500000000",
-      "redeemed": "81614875000",
-      "profit": "1614825025"
+      "hash": "baa7d3104f770cf4e021bb49469f90ed9899b1421d3874c23bacb1ac3c713889",
+      "ledger": 6300966,
+      "spent": "84000027194",
+      "seized": "95000000000",
+      "redeemed": "85072500000",
+      "profit": "1072472806",
+      "age": 189
     },
     {
       "scenario": "before",
-      "actor": "e2e-bob",
-      "action": "trustlines TBILL + tUSD",
-      "hash": "238d0689210e936424c72e30ccfbf95f659a9edc27f78a308a73eb369dd38b01",
-      "ledger": 6299850
+      "actor": "borrower",
+      "action": "new account GBC4UB… (friendbot)",
+      "hash": null,
+      "ledger": null
+    },
+    {
+      "scenario": "before",
+      "actor": "borrower",
+      "action": "trustlines TBILL + TUSD",
+      "hash": "4771846e69b37258e8326c3a57d54fc4e28a9baf57aed9dfe64d7f64b929398f",
+      "ledger": 6301182
     },
     {
       "scenario": "before",
       "actor": "TBILL issuer",
-      "action": "authorize e2e-bob",
-      "hash": "ebc85058bbd7007441616fc0b49447d354bc04dafdaef013ecfce71056a01726",
-      "ledger": 6299851
+      "action": "authorize the borrower",
+      "hash": "600efc599aafaadd28e0083fe5d364dbbab9e2810ead277d1f68b6b42844e825",
+      "ledger": 6301183
     },
     {
       "scenario": "before",
       "actor": "TBILL issuer",
-      "action": "mint 10,000 TBILL to e2e-bob",
-      "hash": "7518226a7a972dc837ff6ff513ea046b7f1874f8edec2352c85afdc94298c29a",
-      "ledger": 6299852
+      "action": "mint 1,000 TBILL to the borrower",
+      "hash": "c9a4b9d88b9143a20de2277ecf9ba8de4b13c84ecfef3187448c608ab52b5601",
+      "ledger": 6301184
     },
     {
       "scenario": "before",
-      "actor": "e2e-bob",
-      "action": "supply 10,000 TBILL, borrow 7,000 tUSD",
-      "hash": "4798f09060266b796529e16dd921fab1496e805d2627b1eaa616377f713e4d96",
-      "ledger": 6299853
+      "actor": "borrower",
+      "action": "supply 1,000 TBILL, borrow 840 tUSD",
+      "hash": "d6a806416c1d5ce7382927c3248dcec24bad861ddcf5e78c7a78e34b9e1b6040",
+      "ledger": 6301185
     },
     {
       "scenario": "before",
-      "actor": "e2e-outsider",
-      "action": "trustlines TBILL (not authorized) + tUSD",
-      "hash": "90701041390b7d2f138a499a143e61662c552bef5f3531ea60f1c1b0960bd826",
-      "ledger": 6299854
+      "actor": "outsider",
+      "action": "new account GBOF4Q… (friendbot)",
+      "hash": null,
+      "ledger": null
+    },
+    {
+      "scenario": "before",
+      "actor": "outsider",
+      "action": "trustlines TBILL + TUSD",
+      "hash": "91084567ef4238f2ba1db3b12f40f537bd2da3adcab2cd2611101420c0bee24a",
+      "ledger": 6301187
     },
     {
       "scenario": "before",
       "actor": "tUSD issuer",
-      "action": "mint 20,000 tUSD to e2e-outsider",
-      "hash": "d83cca6a51a670b4b5c161042c36afe5d2d4b044cf30972bd3b4845a597c8878",
-      "ledger": 6299855
+      "action": "mint 2,000 tUSD to the outsider",
+      "hash": "fae02673a4444c1209268caf11a80507417b727ce7b43e30d2cbdf0c37261e73",
+      "ledger": 6301188
     },
     {
       "scenario": "before",
       "actor": "oracle admin",
-      "action": "admin_set_nav 0.75",
-      "hash": "bc329b449f3e9fae058cfe37291663b756b670d8e720caa14ab9843b494123c4",
-      "ledger": 6299856
+      "action": "admin_set_nav 0.9",
+      "hash": "f39da9ed5a180905ad4c4265d2e315bdd0172ac35a7874289bffd39219f56aca",
+      "ledger": 6301189
     },
     {
       "scenario": "before",
-      "actor": "e2e-outsider",
-      "action": "new_auction 100% on e2e-bob",
-      "hash": "dd29b85bc62336b982201bf37831cfb90a36586ad9fc5de7252c3ea2beb34025",
-      "ledger": 6299857
+      "actor": "outsider",
+      "action": "new_auction 100% on the borrower",
+      "hash": "d153bc6d1ca9c27ddcc57c9280a310640dd3db750acf1097a23a3da1757e37ec",
+      "ledger": 6301190
     },
     {
       "scenario": "before",
-      "actor": "e2e-outsider",
+      "actor": "outsider",
       "action": "fill + repay + withdraw TBILL (simulated)",
       "hash": null,
       "ledger": null,
@@ -151,15 +152,15 @@
     },
     {
       "scenario": "before",
-      "actor": "e2e-outsider",
+      "actor": "outsider",
       "action": "fill + repay (Blend accepts)",
-      "hash": "d32353d7dbfab6cd6d53da8123713a8f06232150b9e418ba9f0dd135a91f6fbf",
-      "ledger": 6300058
+      "hash": "b90bd18c0ed8a453fe03df6422955e7a61c39c2b5dbdb864d097bf6195ce38fa",
+      "ledger": 6301439
     },
     {
       "scenario": "before",
-      "actor": "e2e-outsider",
-      "action": "withdraw the 10,000 TBILL it bought (simulated)",
+      "actor": "outsider",
+      "action": "withdraw the 1,000 TBILL it bought (simulated)",
       "hash": null,
       "ledger": null,
       "result": "refused",
@@ -167,49 +168,63 @@
     },
     {
       "scenario": "freeze",
-      "actor": "e2e-carol",
-      "action": "trustlines TBILL + tUSD",
-      "hash": "f3d1756952039e60c4e40cac6c3e5abad11d3b20558ee5f3480cc25c0ad406d7",
-      "ledger": 6300081
+      "actor": "borrower",
+      "action": "new account GBLVXZ… (friendbot)",
+      "hash": null,
+      "ledger": null
+    },
+    {
+      "scenario": "freeze",
+      "actor": "borrower",
+      "action": "trustlines TBILL + TUSD",
+      "hash": "1138ef942a9e41bd314328c420491f2074460a1d0a036ec4c394c9416a2cadb5",
+      "ledger": 6301574
     },
     {
       "scenario": "freeze",
       "actor": "TBILL issuer",
-      "action": "authorize e2e-carol",
-      "hash": "1cce77416b63e73355bb86f027bc74fcae21499797a2d3fa465bd5e67940f061",
-      "ledger": 6300082
+      "action": "authorize the borrower",
+      "hash": "20c930e42be6bdaaa26e33b2829596348acc3da1004acaed7b0332209708e19a",
+      "ledger": 6301575
     },
     {
       "scenario": "freeze",
       "actor": "TBILL issuer",
-      "action": "mint 2,000 TBILL to e2e-carol",
-      "hash": "c1d4f7aef3a4e4ec04aa97e14a98d7326d33111ab782d7b1ce85da3af4fc9226",
-      "ledger": 6300083
+      "action": "mint 2,000 TBILL to the borrower",
+      "hash": "e4ad9312ce285433eeedccea04daa027c38ffb7fdb4850325b8ad6c9e0da65a0",
+      "ledger": 6301576
     },
     {
       "scenario": "freeze",
-      "actor": "e2e-carol",
+      "actor": "borrower",
       "action": "supply 2,000 TBILL, borrow 500 tUSD",
-      "hash": "e9aa366b237447d3cb868972f6bf649aff5b8d0f0065dc9b39de0f96fe2f2a8f",
-      "ledger": 6300084
+      "hash": "144ad0d3bc82ab3f1c87ba87be179f35b9db13f1771ac23441562a5cd2f7c5fd",
+      "ledger": 6301577
     },
     {
       "scenario": "freeze",
       "actor": "TBILL issuer",
-      "action": "mint 100 TBILL to e2e-carol",
-      "hash": "ef25dcb4c9c9b079fe28c13c492c9b7bfd94b644ea7da9ff2f0529d771818172",
-      "ledger": 6300085
+      "action": "mint 100 TBILL to the borrower",
+      "hash": "8717451d78e79d1430313f42eed4f1af0f8691329503e3472fd41b8c13500b48",
+      "ledger": 6301578
     },
     {
       "scenario": "freeze",
       "actor": "TBILL issuer",
       "action": "freeze the pool: set_authorized(pool, false)",
-      "hash": "6d3660ab715bfa0f5cf7e1f2d6520b254df05f277af425bcc471e0a34503dc51",
-      "ledger": 6300086
+      "hash": "b559b5864fb7e566879f769a24c0def2909e152c499c1e257a96fee1b7682be1",
+      "ledger": 6301579
     },
     {
       "scenario": "freeze",
-      "actor": "e2e-carol",
+      "actor": "keeper (pool guardian)",
+      "action": "sees the freeze: set_status(2), pool on ice",
+      "hash": "24ba43734205572c6b6c08c619aef77bd6c78f7542e904bb97fe65fb6c5fc570",
+      "ledger": null
+    },
+    {
+      "scenario": "freeze",
+      "actor": "borrower",
       "action": "deposit 100 TBILL (simulated)",
       "hash": null,
       "ledger": null,
@@ -218,7 +233,7 @@
     },
     {
       "scenario": "freeze",
-      "actor": "e2e-carol",
+      "actor": "borrower",
       "action": "withdraw 100 TBILL (simulated)",
       "hash": null,
       "ledger": null,
@@ -227,16 +242,16 @@
     },
     {
       "scenario": "freeze",
-      "actor": "e2e-carol",
+      "actor": "borrower",
       "action": "borrow 100 tUSD (simulated)",
       "hash": null,
       "ledger": null,
-      "result": "ok",
-      "error": null
+      "result": "refused",
+      "error": "Error(Contract, #1206) InvalidPoolStatus: the pool is on ice"
     },
     {
       "scenario": "freeze",
-      "actor": "e2e-carol",
+      "actor": "borrower",
       "action": "repay 100 tUSD (simulated)",
       "hash": null,
       "ledger": null,
@@ -245,56 +260,56 @@
     },
     {
       "scenario": "freeze",
-      "actor": "e2e-carol",
+      "actor": "borrower",
       "action": "repay 100 tUSD while frozen",
-      "hash": "2619fd2d74788eada85c34b7b401eddf9a3f5227fb9b7cf08e9e42c9609586e3",
-      "ledger": 6300087
+      "hash": "bd934a98833d7dd98623092f6431dcdb83474e60d2da6951635a4a6561dcb1d0",
+      "ledger": 6301588
     },
     {
       "scenario": "freeze",
       "actor": "TBILL issuer",
       "action": "lift the freeze: set_authorized(pool, true)",
-      "hash": "6bbe81e63a34916c9e69f43322abb3d758cd9a095ec9a1fec79396bc6639d0e4",
-      "ledger": 6300088
+      "hash": "943342145ed81e3cacb34a90ec83f33dd424e98c5ae36015f861d2425d35793e",
+      "ledger": 6301589
+    },
+    {
+      "scenario": "freeze",
+      "actor": "keeper (pool guardian)",
+      "action": "sees the freeze lifted: set_status(0), pool active",
+      "hash": "a9ce4fd1e7c7c74748a830acaf58b056c96919d3d99eb726bda290b61f044c20",
+      "ledger": null
     },
     {
       "scenario": "freeze",
       "actor": "tUSD issuer",
-      "action": "mint 1.0000155 tUSD to e2e-carol for interest",
-      "hash": "1f9fe26c2f069b9efa17499509daeba2046c49be7fe9c2ff4ac8efec1dcdab00",
-      "ledger": 6300089
+      "action": "mint 1.0000108 tUSD to the borrower for interest",
+      "hash": "8426a79a7e6586d24e53e7ae00ad8653f32ef77ae87f9e774d0fa137782a787a",
+      "ledger": 6301592
     },
     {
       "scenario": "freeze",
-      "actor": "e2e-carol",
+      "actor": "borrower",
       "action": "repay all and withdraw all TBILL after the freeze",
-      "hash": "26bc0d0bdcf497e6fa74fd406cffaebac1171eb5e1b1b1372f1188d0c9c965cc",
-      "ledger": 6300090
-    },
-    {
-      "scenario": "reset",
-      "actor": "oracle admin",
-      "action": "admin_set_nav 1",
-      "hash": "dc0e151ddc5e94c9147a35e334429233fe828cffe777f3c51181d6d443dc856a",
-      "ledger": 6300091
+      "hash": "a6f4c3ace8fcb07cb04be74ddc0b03a10b6fd9fc383cbcfb862dc84c958b0243",
+      "ledger": 6301593
     }
   ],
   "balances": {
     "after": {
       "borrower": {
-        "address": "GAH3KCI77KECTOQPEBLOAHW3K2XOIJGOXN24OMXGSFYDQ53T65KYGZBX",
+        "address": "GCVKQZVI4H5THYMHHUOO6RLQFWNJPX2RKEDYYC6I4IOTHUXCFWOVSB63",
         "tbill": "0",
-        "tusd": "80000000000",
+        "tusd": "84000000000",
         "positions": {
           "collateral": {
-            "0": "3500000000"
+            "0": "5000000000"
           },
           "liabilities": {},
           "supply": {}
         }
       },
       "liquidator": {
-        "tusd": "2001614825025",
+        "tusd": "2001072472806",
         "tbill": "0",
         "tusdBefore": "2000000000000",
         "tbillBefore": "0",
@@ -305,17 +320,17 @@
         }
       },
       "desk": {
-        "tusd": "1918385125000",
-        "tbill": "96500000000",
-        "tusdBefore": "2000000000000",
+        "tusd": "2414927500000",
+        "tbill": "95000000000",
+        "tusdBefore": "2500000000000",
         "tbillBefore": "0"
       }
     },
     "before": {
       "borrower": {
-        "address": "GCVSBKNF2ORIAIA5UZ6HHDTQZBQJXDCWAV4AHJBSO6PMM272HEZBDTLK",
+        "address": "GBC4UBGQ5CBEN446P45YN2LXZPQ3FUZJWWTMFU57SUUHOGVAAPMFERU5",
         "tbill": "0",
-        "tusd": "70000000000",
+        "tusd": "8400000000",
         "positions": {
           "collateral": {},
           "liabilities": {},
@@ -323,24 +338,24 @@
         }
       },
       "outsider": {
-        "address": "GCJ53E7J74F33AJKWVEFXBBMZGDTDR72LGEU5GI7VUQCMFI5EJS2OWCZ",
+        "address": "GBOF4QTO7XOYI622X7IIDZOIURUFNI6LGY5ICTYA7VJ7L5QKEMU6OO57",
         "tbill": "0",
-        "tusd": "129999957317",
+        "tusd": "13615997418",
         "positions": {
           "collateral": {
-            "0": "100000000000"
+            "0": "10000000000"
           },
           "liabilities": {},
           "supply": {}
         },
-        "stuckCollateral": "100000000000"
+        "stuckCollateral": "10000000000"
       }
     },
     "freeze": {
       "borrower": {
-        "address": "GCMXUQK5N4DX37LCHJF742QQ7MCY6ZQIR5JSKLOTCVLMTRBLYCC23SY6",
-        "tbill": "42000000000",
-        "tusd": "9999972",
+        "address": "GBLVXZHF2UEVRKABYKYHVWGW3WTID3AYHUL36LU76XNM2NL6NF7VXXBA",
+        "tbill": "21000000000",
+        "tusd": "9999988",
         "positions": {
           "collateral": {},
           "liabilities": {},
@@ -349,5 +364,5 @@
       }
     }
   },
-  "finishedAt": "2026-12-17T16:15:10.499Z"
+  "finishedAt": "2026-12-17T18:20:20.952Z"
 }

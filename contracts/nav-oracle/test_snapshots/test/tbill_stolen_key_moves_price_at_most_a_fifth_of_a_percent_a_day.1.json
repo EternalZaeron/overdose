@@ -229,7 +229,7 @@
                         "symbol": "down_cap_bps"
                       },
                       "val": {
-                        "i128": "1000"
+                        "i128": "100"
                       }
                     },
                     {
@@ -265,7 +265,7 @@
                         "symbol": "max_price"
                       },
                       "val": {
-                        "i128": "20000000"
+                        "i128": "11000000"
                       }
                     },
                     {
@@ -281,7 +281,7 @@
                         "symbol": "min_price"
                       },
                       "val": {
-                        "i128": "5000000"
+                        "i128": "9000000"
                       }
                     },
                     {
@@ -289,7 +289,7 @@
                         "symbol": "up_cap_bps"
                       },
                       "val": {
-                        "i128": "25"
+                        "i128": "10"
                       }
                     }
                   ]
@@ -316,7 +316,7 @@
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M"
                 },
                 {
-                  "i128": "10025000"
+                  "i128": "10010000"
                 }
               ]
             }
@@ -482,7 +482,7 @@
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M"
                 },
                 {
-                  "i128": "10050062"
+                  "i128": "10020010"
                 }
               ]
             }
@@ -791,7 +791,7 @@
                       "symbol": "down_cap_bps"
                     },
                     "val": {
-                      "i128": "1000"
+                      "i128": "100"
                     }
                   },
                   {
@@ -827,7 +827,7 @@
                       "symbol": "max_price"
                     },
                     "val": {
-                      "i128": "20000000"
+                      "i128": "11000000"
                     }
                   },
                   {
@@ -843,7 +843,7 @@
                       "symbol": "min_price"
                     },
                     "val": {
-                      "i128": "5000000"
+                      "i128": "9000000"
                     }
                   },
                   {
@@ -851,7 +851,7 @@
                       "symbol": "up_cap_bps"
                     },
                     "val": {
-                      "i128": "25"
+                      "i128": "10"
                     }
                   }
                 ]
@@ -983,7 +983,7 @@
                       "symbol": "price"
                     },
                     "val": {
-                      "i128": "10050062"
+                      "i128": "10020010"
                     }
                   },
                   {
