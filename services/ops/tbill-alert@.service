@@ -1,0 +1,14 @@
+# Alert hook: logs to the journal at priority "alert" and, if ALERT_WEBHOOK_URL is set in
+# /etc/tbill-lending.env, POSTs a short JSON message to it (Slack/Discord/Telegram bridge).
+[Unit]
+Description=TBILL lending: alert for %i
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@DIR@/services
+EnvironmentFile=-/etc/tbill-lending.env
+# node and the stellar CLI, as found by install.sh
+Environment=PATH=@PATH@
+ExecStart=@NODE@ scripts/alert.js %i
+SyslogIdentifier=tbill-alert

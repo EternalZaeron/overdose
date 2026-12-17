@@ -1,0 +1,107 @@
+import { useEffect, useState } from 'react';
+import { useApp } from '../App.jsx';
+import { TBILL, TUSD, submit, trustOps } from '../lib/chain.js';
+import { friendbot } from '../lib/wallet.js';
+import { amount } from '../lib/format.js';
+import { Result, TxLink, useAction } from '../components/ui.jsx';
+
+export default function Faucet() {
+  const { wallet, me, refresh, record } = useApp();
+  const [limits, setLimits] = useState(null);
+  const [offline, setOffline] = useState(false);
+  const [trust, runTrust] = useAction();
+  const [fund, runFund] = useAction();
+  const [claim, runClaim] = useAction();
+  const [got, setGot] = useState(null);
+
+  useEffect(() => {
+    fetch('/api/faucet/status')
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(setLimits)
+      .catch(() => setOffline(true));
+  }, [got]);
+
+  const needsTrust = me?.exists && (!me.tbillLine || !me.tusdLine);
+
+  const addTrust = () => runTrust(async () => {
+    const assets = [!me.tbillLine && TBILL, !me.tusdLine && TUSD].filter(Boolean);
+    const r = await submit(wallet.address, wallet.sign, trustOps(assets));
+    record('Added TBILL and tUSD trustlines', r);
+    await refresh();
+    return r;
+  });
+
+  const addXlm = () => runFund(async () => {
+    await friendbot(wallet.address);
+    await refresh();
+    return null;
+  });
+
+  const ask = () => runClaim(async () => {
+    const r = await fetch('/api/faucet', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: wallet.address }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error ?? `Faucet answered ${r.status}`);
+    setGot(body);
+    await refresh();
+    return { hash: body.hashes.tbill };
+  });
+
+  return (
+    <div className="screen narrow">
+      <div className="intro">
+        <h1>Get test funds</h1>
+        <p>
+          The faucet plays the fund's issuer: it approves your account to hold TBILL and sends you
+          {limits ? ` ${amount(BigInt(limits.tbill), 0)} TBILL and ${amount(BigInt(limits.tusd), 0)} tUSD` : ' test TBILL and tUSD'}.
+          Testnet only; the tokens have no value.
+        </p>
+        {limits && (
+          <p className="muted">
+            One claim per address every {limits.cooldownHours} hours, {limits.dailyCap} claims a day for
+            everyone; {limits.usedToday} used today.
+          </p>
+        )}
+        {offline && <p className="error">The faucet service is not running. Start it with <code>npm run faucet</code> in <code>services/</code>.</p>}
+      </div>
+
+      <ol className="checklist">
+        <li className={wallet ? 'done' : ''}>
+          <h3>Connect a wallet</h3>
+          {!wallet && <p>Use the buttons at the top right.</p>}
+        </li>
+        <li className={me?.exists ? 'done' : ''}>
+          <h3>Testnet XLM for fees</h3>
+          {wallet && me && !me.exists && (
+            <>
+              <button type="button" onClick={addXlm} disabled={fund.busy}>Fund with Friendbot</button>
+              <Result state={fund} />
+            </>
+          )}
+          {me?.exists && <p className="muted">{Number(me.xlm).toLocaleString('en-US', { maximumFractionDigits: 0 })} XLM</p>}
+        </li>
+        <li className={me?.exists && !needsTrust ? 'done' : ''}>
+          <h3>Trustlines for TBILL and tUSD</h3>
+          <p className="muted">Your wallet signs this: it lets your account hold the two tokens.</p>
+          {needsTrust && <button type="button" onClick={addTrust} disabled={trust.busy}>Add trustlines</button>}
+          <Result state={trust} />
+        </li>
+        <li className={got ? 'done' : ''}>
+          <h3>Issuer approval and tokens</h3>
+          <button type="button" onClick={ask} disabled={!me?.exists || needsTrust || claim.busy || offline}>Get TBILL and tUSD</button>
+          {claim.error && <p className="error" role="alert">{claim.error}</p>}
+          {claim.busy && <p className="note">The issuer is signing three transactions…</p>}
+          {got && (
+            <p className="note ok">
+              Sent.{' '}
+              {got.hashes.authorize && <><TxLink hash={got.hashes.authorize}>approval</TxLink>, </>}
+              <TxLink hash={got.hashes.tbill}>TBILL</TxLink>, <TxLink hash={got.hashes.tusd}>tUSD</TxLink>.{' '}
+              Now <a href="#borrow">borrow against it</a>.
+            </p>
+          )}
+        </li>
+      </ol>
+    </div>
+  );
+}

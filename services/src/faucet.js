@@ -1,0 +1,149 @@
+// Faucet for judges: authorizes an address for TBILL (as the issuer) and sends it test TBILL
+// and tUSD. The issuer keys stay on this server (stellar CLI identities); the browser only
+// sends its address.
+//
+//   npm run faucet          # listens on FAUCET_PORT (default 8790)
+//
+// POST /api/faucet {address}  → { hashes: {authorize, tbill, tusd}, tbill, tusd }
+// GET  /api/faucet/status     → limits and today's usage
+//
+// Limits: one claim per address per FAUCET_ADDRESS_COOLDOWN seconds (default 24 h), at
+// most FAUCET_DAILY_CAP claims per UTC day (default 200), one claim at a time (the issuer
+// account signs everything, so parallel claims would collide on its sequence number).
+// The address must already hold TBILL and tUSD trustlines: the app creates them with the
+// user's own wallet first.
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { Horizon, StrKey } from '@stellar/stellar-sdk';
+import { Chain, REPO, arg, keypair, loadDeployment, log } from './chain.js';
+
+const ONE = 10_000_000n;
+export const LIMITS = {
+  tbill: BigInt(process.env.FAUCET_TBILL ?? 10_000n * ONE),
+  tusd: BigInt(process.env.FAUCET_TUSD ?? 2_000n * ONE),
+  cooldown: Number(process.env.FAUCET_ADDRESS_COOLDOWN ?? 24 * 3600),
+  dailyCap: Number(process.env.FAUCET_DAILY_CAP ?? 200),
+};
+const HORIZON_URL = process.env.HORIZON_URL ?? 'https://horizon-testnet.stellar.org';
+const STATE_FILE = `${REPO}services/.state/faucet.json`;
+
+/** Pure limit check, exported for tests. Returns null when the claim may go ahead. */
+export function refusal(state, address, now, limits = LIMITS) {
+  if (!StrKey.isValidEd25519PublicKey(address)) return { status: 400, error: 'Not a Stellar account address (G…).' };
+  const day = new Date(now * 1000).toISOString().slice(0, 10);
+  if ((state.days?.[day] ?? 0) >= limits.dailyCap) return { status: 429, error: 'The faucet has handed out its daily limit. Try again after 00:00 UTC.' };
+  const last = state.addresses?.[address];
+  if (last && now - last < limits.cooldown) {
+    const hours = Math.ceil((limits.cooldown - (now - last)) / 3600);
+    return { status: 429, error: `This address already claimed. Try again in ${hours} h.` };
+  }
+  return null;
+}
+
+export function recordClaim(state, address, now) {
+  const day = new Date(now * 1000).toISOString().slice(0, 10);
+  state.addresses = { ...(state.addresses ?? {}), [address]: now };
+  state.days = { [day]: (state.days?.[day] ?? 0) + 1 }; // keep only today
+  return state;
+}
+
+function loadState() {
+  try {
+    return JSON.parse(readFileSync(STATE_FILE, 'utf8'));
+  } catch {
+    return { addresses: {}, days: {} };
+  }
+}
+function saveState(state) {
+  const dir = `${REPO}services/.state`;
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
+}
+
+async function main() {
+  const d = loadDeployment();
+  const C = d.contracts;
+  const chain = new Chain();
+  const horizon = new Horizon.Server(HORIZON_URL);
+  const tbillIssuer = keypair(d.identities.tbillIssuer);
+  const tusdIssuer = keypair(d.identities.tusdIssuer);
+  const port = Number(process.env.FAUCET_PORT ?? 8790);
+  const origin = process.env.FAUCET_CORS_ORIGIN ?? '*';
+  let state = loadState();
+  let queue = Promise.resolve();
+
+  async function hasTrustlines(address) {
+    const acc = await horizon.loadAccount(address).catch(() => null);
+    if (!acc) return { exists: false };
+    const has = (code, issuer) => acc.balances.some((b) => b.asset_code === code && b.asset_issuer === issuer);
+    return { exists: true, tbill: has('TBILL', d.accounts.tbillIssuer), tusd: has('TUSD', d.accounts.tusdIssuer) };
+  }
+
+  async function claim(address) {
+    const now = Math.floor(Date.now() / 1000);
+    const no = refusal(state, address, now);
+    if (no) return no;
+    const t = await hasTrustlines(address);
+    if (!t.exists) return { status: 400, error: 'This account does not exist on testnet yet. Fund it with Friendbot first.' };
+    if (!t.tbill || !t.tusd) return { status: 400, error: 'Add the TBILL and tUSD trustlines from your wallet first.' };
+    const hashes = {};
+    const authorized = await chain.read(d.accounts.admin, C.tbill, 'authorized', [arg.address(address)]);
+    if (!authorized) {
+      hashes.authorize = (await chain.send(tbillIssuer, C.tbill, 'set_authorized', [arg.address(address), arg.bool(true)])).hash;
+    }
+    hashes.tbill = (await chain.send(tbillIssuer, C.tbill, 'mint', [arg.address(address), arg.i128(LIMITS.tbill)])).hash;
+    hashes.tusd = (await chain.send(tusdIssuer, C.tusd, 'mint', [arg.address(address), arg.i128(LIMITS.tusd)])).hash;
+    state = recordClaim(state, address, now);
+    saveState(state);
+    log('faucet.claim', { address, ...hashes });
+    return { status: 200, body: { hashes, tbill: LIMITS.tbill.toString(), tusd: LIMITS.tusd.toString() } };
+  }
+
+  const send = (res, status, body) => {
+    res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': origin, 'access-control-allow-headers': 'content-type' });
+    res.end(JSON.stringify(body));
+  };
+
+  createServer((req, res) => {
+    if (req.method === 'OPTIONS') return send(res, 204, {});
+    if (req.method === 'GET' && req.url === '/api/faucet/status') {
+      const day = new Date().toISOString().slice(0, 10);
+      return send(res, 200, {
+        tbill: LIMITS.tbill.toString(), tusd: LIMITS.tusd.toString(), cooldownHours: LIMITS.cooldown / 3600,
+        dailyCap: LIMITS.dailyCap, usedToday: state.days?.[day] ?? 0,
+      });
+    }
+    if (req.method !== 'POST' || req.url !== '/api/faucet') return send(res, 404, { error: 'Not found' });
+    let body = '';
+    req.on('data', (c) => {
+      body += c;
+      if (body.length > 1024) req.destroy();
+    });
+    req.on('end', () => {
+      let address;
+      try {
+        address = String(JSON.parse(body).address ?? '');
+      } catch {
+        return send(res, 400, { error: 'Send JSON: {"address": "G…"}' });
+      }
+      // One claim at a time.
+      queue = queue.then(async () => {
+        try {
+          const r = await claim(address);
+          send(res, r.status, r.body ?? { error: r.error });
+        } catch (e) {
+          log('faucet.error', { address, error: String(e?.message ?? e) });
+          send(res, 502, { error: 'The faucet transaction failed on testnet. Try again in a minute.' });
+        }
+      });
+    });
+  }).listen(port, () => log('faucet.start', { port, ...Object.fromEntries(Object.entries(LIMITS).map(([k, v]) => [k, String(v)])) }));
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e) => {
+    log('faucet.crash', { error: String(e?.stack ?? e) });
+    process.exit(1);
+  });
+}

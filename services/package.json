@@ -11,7 +11,9 @@
     "publisher": "node src/publisher.js",
     "keeper": "node src/keeper.js",
     "deploy": "node scripts/deploy.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "e2e": "node scripts/e2e.js",
+    "faucet": "node src/faucet.js"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.4.0"

@@ -44,6 +44,15 @@ export const arg = {
   i128: (v) => nativeToScVal(BigInt(v), { type: 'i128' }),
   u32: (v) => nativeToScVal(Number(v), { type: 'u32' }),
   addresses: (list) => xdr.ScVal.scvVec(list.map((a) => new Address(a).toScVal())),
+  /** Blend `Request { request_type, address, amount }` (map keys in sorted order). */
+  request: (requestType, address, amount) =>
+    xdr.ScVal.scvMap([
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('address'), val: new Address(address).toScVal() }),
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('amount'), val: nativeToScVal(BigInt(amount), { type: 'i128' }) }),
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('request_type'), val: nativeToScVal(Number(requestType), { type: 'u32' }) }),
+    ]),
+  vec: (items) => xdr.ScVal.scvVec(items),
+  bool: (b) => xdr.ScVal.scvBool(Boolean(b)),
   /** SEP-40 / our `Asset::Stellar(address)`. */
   stellarAsset: (a) => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Stellar'), new Address(a).toScVal()]),
 };
@@ -108,6 +117,20 @@ export class Chain {
       ledger: res.ledger,
       value: res.returnValue ? scValToNative(res.returnValue) : undefined,
     };
+  }
+
+  /** Classic operations (trustlines etc.) from `kp`. Returns { hash, ledger }. */
+  async sendOps(kp, ops) {
+    const account = await this.server.getAccount(kp.publicKey());
+    const b = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.passphrase }).setTimeout(60);
+    for (const op of ops) b.addOperation(op);
+    const tx = b.build();
+    tx.sign(kp);
+    const sent = await this.server.sendTransaction(tx);
+    if (sent.status !== 'PENDING' && sent.status !== 'DUPLICATE') throw new Error(`classic tx ${sent.status}`);
+    const res = await this.server.pollTransaction(sent.hash, { attempts: 30 });
+    if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new Error(`classic tx failed: ${res.status} (${sent.hash})`);
+    return { hash: sent.hash, ledger: res.ledger };
   }
 
   async latestLedger() {

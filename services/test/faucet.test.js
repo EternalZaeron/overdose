@@ -1,0 +1,29 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { refusal, recordClaim } from '../src/faucet.js';
+
+const A = 'GAUTIHJLQCWXIF4CZX2RE2PUX77S2BZ55XP4I4ZDPOQK57FZ34YSOVUP';
+const B = 'GCNIS5HD3AVNJYGQTXK2HLCSDW3RRPNRDO3YKYPBNUXVGREEGLA3AIMR';
+const limits = { tbill: 1n, tusd: 1n, cooldown: 86400, dailyCap: 2 };
+const T0 = Date.UTC(2026, 11, 17, 12) / 1000;
+
+test('faucet refuses anything that is not a G address', () => {
+  assert.equal(refusal({}, 'CAW6DKGMGPP3WGOPNOF7GZLACHQGQTWQOBZE3FNUOMRI6QK3EQ2XCMCI', T0, limits).status, 400);
+  assert.equal(refusal({}, 'hello', T0, limits).status, 400);
+  assert.equal(refusal({}, A, T0, limits), null);
+});
+
+test('faucet: one claim per address per cooldown', () => {
+  const s = recordClaim({}, A, T0);
+  assert.equal(refusal(s, A, T0 + 86399, limits).status, 429);
+  assert.equal(refusal(s, A, T0 + 86400, limits), null);
+  assert.equal(refusal(s, B, T0 + 1, limits), null);
+});
+
+test('faucet: daily cap across addresses, reset at 00:00 UTC', () => {
+  let s = recordClaim({}, A, T0);
+  s = recordClaim(s, B, T0 + 1);
+  const C = 'GCARGXILIZ4EQPYT363QRVUXP4AJKMDLU436KIVSXFJ63DCOKYRIIDY3';
+  assert.equal(refusal(s, C, T0 + 2, limits).status, 429);
+  assert.equal(refusal(s, C, T0 + 12 * 3600, limits), null); // next UTC day
+});

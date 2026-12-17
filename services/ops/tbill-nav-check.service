@@ -1,0 +1,18 @@
+# One-shot check that the on-chain NAV is fresh; fails (and triggers the alert) when the
+# NAV is older than NAV_MAX_AGE (default 22 h, two hours before Blend stops the pool).
+[Unit]
+Description=TBILL lending: NAV freshness check
+OnFailure=tbill-alert@%n.service
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@DIR@/services
+EnvironmentFile=-/etc/tbill-lending.env
+# node and the stellar CLI, as found by install.sh
+Environment=PATH=@PATH@
+ExecStart=@NODE@ scripts/health.js
+SyslogIdentifier=tbill-nav-check
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only

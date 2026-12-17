@@ -153,4 +153,18 @@ async function main() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // Let systemd restart us on anything unexpected; stop promptly on SIGTERM.
+  process.on('unhandledRejection', (e) => {
+    log('keeper.crash', { error: String(e?.stack ?? e) });
+    process.exit(1);
+  });
+  process.on('SIGTERM', () => {
+    log('keeper.stop');
+    process.exit(0);
+  });
+  main().catch((e) => {
+    log('keeper.crash', { error: String(e?.stack ?? e) });
+    process.exit(1);
+  });
+}
