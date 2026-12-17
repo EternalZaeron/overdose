@@ -1,0 +1,74 @@
+// NAV publisher: keeps the TBILL feed in the NAV oracle fresh.
+//
+// Rules (match contracts/nav-oracle):
+// - Never publish sooner than `min_interval` (12h) after the last update.
+// - A new NAV within the per-update caps is published as soon as allowed.
+// - An unchanged NAV is re-attested (heartbeat) once it is `HEARTBEAT_AFTER` old (20h by
+//   default), inside the 12-24h window, so Blend never sees a price older than 24h.
+// - A NAV move beyond the caps is NOT published or clamped, and the heartbeat stops:
+//   the feed goes stale and the pool stops lending until the admin confirms the move
+//   with `admin_set_nav`. Failing closed is deliberate.
+import { pathToFileURL } from 'node:url';
+import { Chain, arg, keypair, loadDeployment, log, sleep } from './chain.js';
+import { accrualTarget } from './nav-source.js';
+
+/** Pure decision for one tick. All amounts bigint, times in seconds. */
+export function decide({ now, last, feed, target, heartbeatAfter }) {
+  const age = now - Number(last.timestamp);
+  const minInterval = Number(feed.min_interval);
+  if (age < minInterval) {
+    return { action: 'wait', until: Number(last.timestamp) + minInterval, reason: 'min_interval' };
+  }
+  if (target !== last.price) {
+    const prev = last.price;
+    const tooLarge =
+      target > prev
+        ? (target - prev) * 10_000n > BigInt(feed.up_cap_bps) * prev
+        : (prev - target) * 10_000n > BigInt(feed.down_cap_bps) * prev;
+    if (tooLarge || target < BigInt(feed.min_price) || target > BigInt(feed.max_price)) {
+      return { action: 'halt', nav: target, reason: 'move beyond caps or bounds: needs admin_set_nav' };
+    }
+    return { action: 'publish', nav: target, reason: 'new NAV' };
+  }
+  const hb = Math.max(heartbeatAfter, minInterval);
+  if (age >= hb) return { action: 'publish', nav: last.price, reason: 'heartbeat' };
+  return { action: 'wait', until: Number(last.timestamp) + hb, reason: 'heartbeat not due' };
+}
+
+async function main() {
+  const d = loadDeployment();
+  const chain = new Chain();
+  const kp = keypair(process.env.PUBLISHER_IDENTITY ?? d.identities.publisher);
+  const me = kp.publicKey();
+  if (me !== d.accounts.publisher) throw new Error('identity is not the oracle publisher');
+  const heartbeatAfter = Number(process.env.HEARTBEAT_AFTER ?? 20 * 3600);
+  const apyBps = Number(process.env.NAV_APY_BPS ?? 450);
+  const pollMs = Number(process.env.POLL_MS ?? 60_000);
+  const { oracle, tbill } = d.contracts;
+  log('publisher.start', { publisher: me, oracle, tbill, heartbeatAfter, apyBps });
+
+  let lastHalt = 0;
+  for (;;) {
+    try {
+      const feed = await chain.read(me, oracle, 'feed', [arg.address(tbill)]);
+      const last = await chain.read(me, oracle, 'last_nav', [arg.address(tbill)]);
+      if (!feed || !last) throw new Error('feed or baseline NAV missing: admin must set them');
+      const now = Math.floor(Date.now() / 1000);
+      const target = accrualTarget({ last, now, apyBps });
+      const step = decide({ now, last, feed, target, heartbeatAfter });
+      log('publisher.tick', { action: step.action, reason: step.reason, nav: last.price, age: now - Number(last.timestamp) });
+      if (step.action === 'publish') {
+        const r = await chain.send(kp, oracle, 'set_nav', [arg.address(tbill), arg.i128(step.nav)]);
+        log('publisher.published', { nav: step.nav, reason: step.reason, hash: r.hash });
+      } else if (step.action === 'halt' && now - lastHalt > 3600) {
+        lastHalt = now;
+        log('publisher.HALT', { last: last.price, target: step.nav, reason: step.reason });
+      }
+    } catch (err) {
+      log('publisher.error', { error: String(err?.message ?? err) });
+    }
+    await sleep(pollMs);
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) main();

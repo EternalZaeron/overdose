@@ -1,0 +1,10 @@
+{
+  "kind": "Fixed",
+  "min_price": "9900000",
+  "max_price": "10100000",
+  "up_cap_bps": "0",
+  "down_cap_bps": "0",
+  "min_interval": 0,
+  "max_age": 0,
+  "fixed_price": "10000000"
+}

@@ -1153,6 +1153,7 @@ version = "0.1.0"
 dependencies = [
  "nav-oracle",
  "redemption-desk",
+ "serde_json",
  "soroban-sdk",
 ]
 

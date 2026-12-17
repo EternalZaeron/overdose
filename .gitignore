@@ -9,3 +9,7 @@ target
 spike/
 PLAN.md
 SECURITY-NOTES.md
+
+# Node service
+services/node_modules/
+services/.state/

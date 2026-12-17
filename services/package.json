@@ -1,0 +1,19 @@
+{
+  "name": "tbill-lending-services",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "NAV publisher, liquidation keeper and testnet deploy script for the TBILL lending pool on Blend v2",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "publisher": "node src/publisher.js",
+    "keeper": "node src/keeper.js",
+    "deploy": "node scripts/deploy.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.4.0"
+  }
+}

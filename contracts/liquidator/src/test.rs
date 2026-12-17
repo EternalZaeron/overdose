@@ -46,8 +46,106 @@ const DAY: u64 = 24 * HOUR;
 const START: u64 = 1_797_609_600; // Friday 2026-12-18 16:00 UTC
 const NAV_START: i128 = ONE; // $1.00
 const NAV_WRITTEN_DOWN: i128 = ONE * 85 / 100; // $0.85
-const DESK_FEE_BPS: u32 = 50;
-const MIN_PROFIT_BPS: u32 = 50;
+
+// ----- deployment configs (deploy/*.json): the tests run the exact values we deploy -----
+
+fn json(text: &str) -> serde_json::Value {
+    serde_json::from_str(text).unwrap()
+}
+fn i(v: &serde_json::Value) -> i128 {
+    v.as_str().expect("i128 as string").parse().unwrap()
+}
+fn u(v: &serde_json::Value) -> u32 {
+    v.as_u64().unwrap() as u32
+}
+
+fn feed_cfg(text: &str) -> NavConfig {
+    let j = json(text);
+    NavConfig {
+        kind: if j["kind"] == "Fixed" {
+            FeedKind::Fixed
+        } else {
+            FeedKind::Nav
+        },
+        min_price: i(&j["min_price"]),
+        max_price: i(&j["max_price"]),
+        up_cap_bps: i(&j["up_cap_bps"]),
+        down_cap_bps: i(&j["down_cap_bps"]),
+        min_interval: j["min_interval"].as_u64().unwrap(),
+        max_age: j["max_age"].as_u64().unwrap(),
+        fixed_price: i(&j["fixed_price"]),
+    }
+}
+fn tbill_feed() -> NavConfig {
+    feed_cfg(include_str!("../../../deploy/tbill-feed.json"))
+}
+fn usd_feed() -> NavConfig {
+    feed_cfg(include_str!("../../../deploy/usd-feed.json"))
+}
+fn pool_json() -> serde_json::Value {
+    json(include_str!("../../../deploy/pool.json"))
+}
+fn reserve_cfg(asset: &str) -> ReserveConfig {
+    let p = pool_json();
+    let r = p["reserves"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["asset"] == asset)
+        .unwrap();
+    ReserveConfig {
+        index: u(&r["index"]),
+        decimals: u(&r["decimals"]),
+        c_factor: u(&r["c_factor"]),
+        l_factor: u(&r["l_factor"]),
+        util: u(&r["util"]),
+        max_util: u(&r["max_util"]),
+        r_base: u(&r["r_base"]),
+        r_one: u(&r["r_one"]),
+        r_two: u(&r["r_two"]),
+        r_three: u(&r["r_three"]),
+        reactivity: u(&r["reactivity"]),
+        supply_cap: i(&r["supply_cap"]),
+        enabled: r["enabled"].as_bool().unwrap(),
+    }
+}
+fn desk_cfg() -> DeskConfig {
+    let j = json(include_str!("../../../deploy/desk.json"));
+    DeskConfig {
+        fee_bps: u(&j["fee_bps"]),
+        window: j["window"].as_u64().unwrap(),
+        window_cap: i(&j["window_cap"]),
+    }
+}
+fn min_profit_bps() -> u32 {
+    u(&json(include_str!("../../../deploy/liquidator.json"))["min_profit_bps"])
+}
+
+/// What the scenario puts in place before the NAV write-down.
+#[derive(Clone)]
+struct Scenario {
+    nav: i128,
+    nav_after: i128,
+    collateral: i128,
+    borrow: i128,
+    lender_supply: i128,
+    desk_liquidity: i128,
+    liquidator_inventory: i128,
+}
+
+impl Default for Scenario {
+    fn default() -> Self {
+        Scenario {
+            nav: NAV_START,
+            nav_after: NAV_WRITTEN_DOWN,
+            collateral: 10_000 * ONE,
+            borrow: 8_000 * ONE,
+            lender_supply: 100_000 * ONE,
+            desk_liquidity: 100_000 * ONE,
+            liquidator_inventory: 20_000 * ONE,
+        }
+    }
+}
 
 struct T {
     e: Env,
@@ -65,26 +163,12 @@ struct T {
     auction_pct: u32,
 }
 
-fn reserve(index: u32, c_factor: u32, l_factor: u32) -> ReserveConfig {
-    ReserveConfig {
-        index,
-        decimals: 7,
-        c_factor,
-        l_factor,
-        util: 0_8000000,
-        max_util: 0_9500000,
-        r_base: 0_0100000,
-        r_one: 0_0500000,
-        r_two: 0_5000000,
-        r_three: 1_5000000,
-        reactivity: 0_0000020,
-        supply_cap: 1_000_000_000 * ONE,
-        enabled: true,
-    }
-}
-
 /// Everything up to an open liquidation auction on Alice, started at the current ledger.
 fn setup() -> T {
+    setup_with(Scenario::default())
+}
+
+fn setup_with(sc: Scenario) -> T {
     // No JSON snapshots: each would hold the whole Blend deployment (~10k lines).
     let e = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
@@ -177,48 +261,25 @@ fn setup() -> T {
         ),
     );
     let oracle = NavOracleClient::new(&e, &oracle_id);
-    oracle.set_feed(
-        &tbill,
-        &NavConfig {
-            kind: FeedKind::Nav,
-            min_price: ONE / 2,
-            max_price: 2 * ONE,
-            up_cap_bps: 25,
-            down_cap_bps: 1_000,
-            min_interval: 12 * HOUR,
-            max_age: DAY,
-            fixed_price: 0,
-        },
-    );
-    oracle.set_feed(
-        &usd,
-        &NavConfig {
-            kind: FeedKind::Fixed,
-            min_price: ONE * 99 / 100,
-            max_price: ONE * 101 / 100,
-            up_cap_bps: 0,
-            down_cap_bps: 0,
-            min_interval: 0,
-            max_age: 0,
-            fixed_price: ONE,
-        },
-    );
-    oracle.admin_set_nav(&tbill, &NAV_START);
+    oracle.set_feed(&tbill, &tbill_feed());
+    oracle.set_feed(&usd, &usd_feed());
+    oracle.admin_set_nav(&tbill, &sc.nav);
 
-    // --- the pool: TBILL collateral (c 0.90), tUSD to borrow (l 0.95) ---
+    // --- the pool, configured from deploy/pool.json ---
+    let pj = pool_json();
     let pool_id = blend::factory::Client::new(&e, &factory_id).deploy(
         &admin,
-        &String::from_str(&e, "RWA"),
+        &String::from_str(&e, pj["name"].as_str().unwrap()),
         &BytesN::<32>::random(&e),
         &oracle_id,
-        &0_1000000,
-        &4,
-        &ONE,
+        &u(&pj["backstop_take_rate"]),
+        &u(&pj["max_positions"]),
+        &i(&pj["min_collateral"]),
     );
     let pool = BlendPool::new(&e, &pool_id);
-    pool.queue_set_reserve(&tbill, &reserve(0, 0_9000000, 0_5000000));
+    pool.queue_set_reserve(&tbill, &reserve_cfg("TBILL"));
     pool.set_reserve(&tbill);
-    pool.queue_set_reserve(&usd, &reserve(1, 0_0000000, 0_9500000));
+    pool.queue_set_reserve(&usd, &reserve_cfg("TUSD"));
     pool.set_reserve(&usd);
     tbill_admin.set_authorized(&pool_id, &true);
 
@@ -234,27 +295,23 @@ fn setup() -> T {
     pool.set_status(&3);
     pool.update_status();
 
-    // Lender supplies tUSD; Alice borrows 8,000 tUSD against 10,000 TBILL.
+    // Lender supplies tUSD; Alice borrows tUSD against TBILL.
     let lender = Address::generate(&e);
-    usd_sac.mint(&lender, &(100_000 * ONE));
+    usd_sac.mint(&lender, &sc.lender_supply);
     pool.submit(
         &lender,
         &lender,
         &lender,
-        &vec![&e, breq(0, &usd, 100_000 * ONE)],
+        &vec![&e, breq(0, &usd, sc.lender_supply)],
     );
     let alice = Address::generate(&e);
     tbill_admin.set_authorized(&alice, &true);
-    tbill_admin.mint(&alice, &(10_000 * ONE));
+    tbill_admin.mint(&alice, &sc.collateral);
     pool.submit(
         &alice,
         &alice,
         &alice,
-        &vec![
-            &e,
-            breq(2, &tbill, 10_000 * ONE),
-            breq(4, &usd, 8_000 * ONE),
-        ],
+        &vec![&e, breq(2, &tbill, sc.collateral), breq(4, &usd, sc.borrow)],
     );
 
     // --- redemption desk and liquidator, both authorized by the issuer ---
@@ -265,15 +322,11 @@ fn setup() -> T {
             tbill.clone(),
             usd.clone(),
             oracle_id,
-            DeskConfig {
-                fee_bps: DESK_FEE_BPS,
-                window: DAY,
-                window_cap: 1_000_000 * ONE,
-            },
+            desk_cfg(),
         ),
     );
     tbill_admin.set_authorized(&desk_id, &true);
-    usd_sac.mint(&desk_id, &(100_000 * ONE));
+    usd_sac.mint(&desk_id, &sc.desk_liquidity);
 
     let owner = Address::generate(&e);
     let operator = Address::generate(&e);
@@ -286,14 +339,14 @@ fn setup() -> T {
             tbill.clone(),
             usd.clone(),
             desk_id.clone(),
-            MIN_PROFIT_BPS,
+            min_profit_bps(),
         ),
     );
     tbill_admin.set_authorized(&liq_id, &true);
-    usd_sac.mint(&liq_id, &(20_000 * ONE));
+    usd_sac.mint(&liq_id, &sc.liquidator_inventory);
 
     // --- NAV write-down: Alice is now under water and gets an auction ---
-    oracle.admin_set_nav(&tbill, &NAV_WRITTEN_DOWN);
+    oracle.admin_set_nav(&tbill, &sc.nav_after);
     let auction_pct = [100u32, 90, 80, 70, 60, 50, 40, 30]
         .into_iter()
         .find(|pct| {
@@ -396,7 +449,7 @@ impl T {
         let after = self.snapshot();
         assert!(r.seized > 0 && r.spent > 0);
         assert_eq!(r.profit, r.redeemed - r.spent);
-        assert!(r.profit * BPS >= r.spent * MIN_PROFIT_BPS as i128);
+        assert!(r.profit * BPS >= r.spent * min_profit_bps() as i128);
         assert_eq!(after.liq_usd, before.liq_usd + r.profit);
         assert_eq!(after.liq_tbill, before.liq_tbill, "no TBILL left behind");
         assert_eq!(after.desk_tbill, before.desk_tbill + r.seized);
@@ -700,4 +753,84 @@ fn owner_settings() {
     t.liq.set_operator(&new_op);
     assert_eq!(t.e.auths()[0].0, t.owner);
     assert_eq!(t.liq.operator(), new_op);
+}
+
+// ----- limits line up (pool supply cap vs desk window) -----
+
+/// The most the desk can ever owe for one pool's worth of TBILL: every TBILL the pool can
+/// hold, at the highest NAV the oracle accepts, minus the desk fee.
+fn max_desk_payout() -> i128 {
+    let cap = reserve_cfg("TBILL").supply_cap;
+    let fee = desk_cfg().fee_bps as i128;
+    cap * tbill_feed().max_price / ONE * (BPS - fee) / BPS
+}
+
+#[test]
+fn supply_cap_fits_the_desk_window() {
+    // TBILL cannot be borrowed (l_factor 0), so its b-rate never grows and the pool never
+    // holds more TBILL than the supply cap: no liquidation can seize more than that.
+    let tbill = reserve_cfg("TBILL");
+    assert_eq!(tbill.l_factor, 0, "TBILL must not be borrowable");
+    assert!(
+        max_desk_payout() <= desk_cfg().window_cap,
+        "supply cap {} TBILL at NAV {} pays {} > window cap {}",
+        tbill.supply_cap,
+        tbill_feed().max_price,
+        max_desk_payout(),
+        desk_cfg().window_cap
+    );
+}
+
+#[test]
+fn supply_cap_is_enforced_by_the_pool() {
+    let t = setup();
+    let cap = reserve_cfg("TBILL").supply_cap;
+    let bob = Address::generate(&t.e);
+    t.tbill_admin.set_authorized(&bob, &true);
+    t.tbill_admin.mint(&bob, &cap);
+    // Alice already supplied some TBILL: a full cap on top goes over.
+    let r = t.pool.try_submit(
+        &bob,
+        &bob,
+        &bob,
+        &vec![&t.e, breq(2, &t.tbill.address, cap)],
+    );
+    assert!(r.is_err());
+}
+
+#[test]
+fn largest_possible_liquidation_clears_the_desk() {
+    // Alice fills the whole TBILL supply cap at the top NAV, borrows close to the limit,
+    // then the NAV drops 10%: the biggest liquidation this pool can produce.
+    let cap = reserve_cfg("TBILL").supply_cap;
+    let nav = tbill_feed().max_price;
+    let nav_after = nav * 90 / 100;
+    let max_borrow = cap * nav / ONE * reserve_cfg("TBILL").c_factor as i128 / ONE
+        * reserve_cfg("TUSD").l_factor as i128
+        / ONE;
+    let borrow = max_borrow * 99 / 100;
+    let window_cap = desk_cfg().window_cap;
+    let t = setup_with(Scenario {
+        nav,
+        nav_after,
+        collateral: cap,
+        borrow,
+        lender_supply: borrow * 2,
+        desk_liquidity: window_cap,
+        liquidator_inventory: borrow * 2,
+    });
+    assert_eq!(t.auction_pct, 100);
+    t.blocks(399);
+    let before = t.snapshot();
+    let r = t.liquidate(100, borrow * 2).unwrap();
+    t.assert_clean_success(&before, &r);
+    assert_eq!(r.seized, cap, "the whole supply cap went through the desk");
+    assert!(r.redeemed <= window_cap);
+    assert_eq!(t.desk.window_remaining(), window_cap - r.redeemed);
+    std::println!(
+        "largest liquidation: seized {} TBILL, desk paid {} of {} window cap",
+        r.seized,
+        r.redeemed,
+        window_cap
+    );
 }

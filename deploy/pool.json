@@ -1,0 +1,40 @@
+{
+  "name": "TBILL Lending",
+  "backstop_take_rate": 1000000,
+  "max_positions": 4,
+  "min_collateral": "10000000",
+  "reserves": [
+    {
+      "asset": "TBILL",
+      "index": 0,
+      "decimals": 7,
+      "c_factor": 9000000,
+      "l_factor": 0,
+      "util": 5000000,
+      "max_util": 9500000,
+      "r_base": 100000,
+      "r_one": 500000,
+      "r_two": 5000000,
+      "r_three": 15000000,
+      "reactivity": 20,
+      "supply_cap": "1000000000000",
+      "enabled": true
+    },
+    {
+      "asset": "TUSD",
+      "index": 1,
+      "decimals": 7,
+      "c_factor": 0,
+      "l_factor": 9500000,
+      "util": 8000000,
+      "max_util": 9500000,
+      "r_base": 100000,
+      "r_one": 500000,
+      "r_two": 5000000,
+      "r_three": 15000000,
+      "reactivity": 20,
+      "supply_cap": "100000000000000",
+      "enabled": true
+    }
+  ]
+}

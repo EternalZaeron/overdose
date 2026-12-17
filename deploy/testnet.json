@@ -1,0 +1,51 @@
+{
+  "network": "testnet",
+  "identities": {
+    "admin": "deployer",
+    "tbillIssuer": "rwaiss",
+    "tusdIssuer": "tusdiss",
+    "publisher": "navpub",
+    "operator": "keeper"
+  },
+  "accounts": {
+    "admin": "GAUTIHJLQCWXIF4CZX2RE2PUX77S2BZ55XP4I4ZDPOQK57FZ34YSOVUP",
+    "tbillIssuer": "GDBZ3GFY425IACQ3FJOIP5TMVSSKMA2ELFVBPBYVMTOAMCTLHDEFLJBC",
+    "tusdIssuer": "GCARGXILIZ4EQPYT363QRVUXP4AJKMDLU436KIVSXFJ63DCOKYRIIDY3",
+    "publisher": "GCNIS5HD3AVNJYGQTXK2HLCSDW3RRPNRDO3YKYPBNUXVGREEGLA3AIMR",
+    "operator": "GDP7Z2ITHZ5JLOD7RFQ7IQFQJ7YJK26A537DOBCRVQWSX33XIP3ZUVIY"
+  },
+  "contracts": {
+    "tbill": "CAW6DKGMGPP3WGOPNOF7GZLACHQGQTWQOBZE3FNUOMRI6QK3EQ2XCMCI",
+    "tusd": "CB2LB7JVV67TNQUTZCQUZMCMRDYUUA3HBCRRU4TULM7XLFAEVH6W76NJ",
+    "oracle": "CDP74WDX22RWC2SLWBACGG5ZRU6K6MWG4RCC25S3LITVPJKJYMT75VNE",
+    "pool": "CCABJ4CBJD7V5XHYVYWATH5LBR7VSI2RPCUWF5CXKXUDM5YXMEFTU2OJ",
+    "desk": "CDBTCFKSCJIOSF6OX3GBPP5VSORY365COLUEMSTIWXQGFGZUGGTHNXS2",
+    "liquidator": "CATILMUDWHXF3PJBF4RJBYXFTKQEWRFFPGDHXSG76HCNYF6EA4B6SVLI"
+  },
+  "blend": {
+    "_source": "blend-capital/blend-utils testnet.contracts.json (commit b05242df)",
+    "poolFactoryV2": "CDV6RX4CGPCOKGTBFS52V3LMWQGZN3LCQTXF5RVPOOCG4XVMHXQ4NTF6",
+    "backstopV2": "CBDVWXT433PRVTUNM56C3JREF3HIZHRBA64NB2C3B2UNCKIS65ZYCLZA",
+    "comet": "CA5UTUUPHYL5K22UBRUVC37EARZUGYOSGK3IKIXG2JLCC5ZZLI4BDWDM",
+    "BLND": "CB22KRA3YZVCNCQI64JQ5WE7UY2VAV7WFLK6A2JN3HEX56T2EDAFO7QF",
+    "USDC": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+    "faucet": "https://ewqw4hx7oa.execute-api.us-east-1.amazonaws.com/getAssets",
+    "faucetIssuer": "GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56"
+  },
+  "done": [
+    "identities",
+    "assets",
+    "build",
+    "oracle",
+    "pool",
+    "reserves",
+    "desk_and_liquidator",
+    "issuer_authorizations",
+    "liquidity",
+    "backstop",
+    "activate"
+  ],
+  "poolWasmSha256": "a41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e",
+  "faucetNext": 39,
+  "deployedAt": "2026-12-17T15:01:27.279Z"
+}
