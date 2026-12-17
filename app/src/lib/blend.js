@@ -24,7 +24,19 @@ export async function loadPositions(address) {
 
 /** Underlying amount of a b-token or d-token balance (Blend rounds against the user). */
 export const fromB = (b, reserve) => (BigInt(b) * BigInt(reserve.data.b_rate)) / SCALAR_12;
-export const fromD = (d, reserve) => (BigInt(d) * BigInt(reserve.data.d_rate) + SCALAR_12 - 1n) / SCALAR_12;
+export const fromD = (d, reserve) => (BigInt(d) * dRateNow(reserve) + SCALAR_12 - 1n) / SCALAR_12;
+
+const YEAR = 31_536_000n;
+/**
+ * The stored d_rate is as of the reserve's last update; Blend accrues the interest since
+ * then on the next action. Accrue it here too, so the debt shown is what a repay costs now.
+ */
+export function dRateNow(reserve, now = BigInt(Math.floor(Date.now() / 1000))) {
+  const d = BigInt(reserve.data.d_rate);
+  const dt = now - BigInt(reserve.data.last_time ?? now);
+  if (dt <= 0n) return d;
+  return d + (d * borrowApr(reserve) * dt) / (YEAR * SCALAR_7);
+}
 
 /**
  * A borrower's position in token units (7 decimals) and its health:
@@ -45,10 +57,28 @@ export function position(pos, pool) {
   const health = effDebt === 0n || effCollateral === null ? null : Number((effCollateral * 1000n) / effDebt) / 1000;
   // NAV at which health hits 1: effDebt = collateral · nav · cf
   const liquidationNav = collateral === 0n || effDebt === 0n ? null : (effDebt * SCALAR_7 * SCALAR_7) / (collateral * cf);
-  // tUSD you can still borrow at the current NAV, keeping a 2% buffer below health 1.
+  // tUSD you can still borrow at the current NAV, keeping a 2% buffer below health 1,
+  // capped by what the pool can lend before it reaches its maximum utilization.
   const headroom = effCollateral === null ? 0n : (effCollateral * 98n) / 100n - effDebt;
-  const canBorrow = headroom <= 0n ? 0n : (headroom * lf) / usd;
-  return { collateral, debt, supplied, nav, health, liquidationNav, canBorrow, effCollateral, effDebt };
+  const byHealth = headroom <= 0n ? 0n : (headroom * lf) / usd;
+  const liquidity = poolLiquidity(tusd);
+  const canBorrow = byHealth < liquidity ? byHealth : liquidity;
+  const limitedBy = canBorrow < byHealth ? 'pool' : 'health';
+  // Blend refuses a borrow while the collateral is worth less than the pool's minimum.
+  const minCollateral = BigInt(pool.config?.min_collateral ?? 0);
+  const belowMin = effCollateral !== null && collateral > 0n && effCollateral < minCollateral;
+  return {
+    collateral, debt, supplied, nav, health, liquidationNav, canBorrow: belowMin ? 0n : canBorrow,
+    limitedBy: belowMin ? 'min_collateral' : limitedBy, minCollateral, effCollateral, effDebt,
+  };
+}
+
+/** tUSD the pool can still lend before the reserve's maximum utilization. */
+export function poolLiquidity(reserve) {
+  const supplied = fromB(reserve.data.b_supply, reserve);
+  const borrowed = fromD(reserve.data.d_supply, reserve);
+  const max = (supplied * BigInt(reserve.config.max_util)) / SCALAR_7;
+  return max > borrowed ? max - borrowed : 0n;
 }
 
 /** Utilization of a reserve, 7 decimals. */

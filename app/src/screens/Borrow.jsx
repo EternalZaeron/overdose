@@ -97,14 +97,24 @@ function Step({ n, title, done, blocked, children }) {
   );
 }
 
+const BORROW_LIMIT = {
+  pool: () => 'limited by the pool\'s free liquidity',
+  min_collateral: (p) => `needs at least $${amount(p.minCollateral)} of collateral value`,
+};
+
 function PositionSummary({ p }) {
   const tone = p.health === null ? '' : p.health < 1 ? 'risk' : p.health < 1.1 ? 'caution' : 'ok';
   return (
     <dl className="stats">
       <Stat label="Collateral" value={`${amount(p.collateral)} TBILL`} sub={p.nav ? `worth $${amount((p.collateral * p.nav) / 10_000_000n)}` : 'no fresh price'} />
       <Stat label="Debt" value={`${amount(p.debt)} tUSD`} sub="interest included" />
-      <Stat label="Health" value={p.health === null ? '—' : p.health.toFixed(2)} sub={p.health === null ? 'no debt' : 'liquidation below 1.00'} tone={tone} />
-      <Stat label="You can still borrow" value={`${amount(p.canBorrow)} tUSD`} />
+      <Stat
+        label="Health"
+        value={p.health === null ? '—' : p.health.toFixed(2)}
+        sub={p.debt === 0n ? 'no debt' : p.nav === null ? 'unknown: the NAV is stale' : 'liquidation below 1.00'}
+        tone={tone}
+      />
+      <Stat label="You can still borrow" value={`${amount(p.canBorrow)} tUSD`} sub={BORROW_LIMIT[p.limitedBy]?.(p)} />
     </dl>
   );
 }

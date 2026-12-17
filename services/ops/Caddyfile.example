@@ -1,0 +1,35 @@
+# Caddy in front of the app and the faucet on one host.
+#   - the built app (cd app && npm ci && npm run build) is served as static files;
+#   - /api/* goes to the faucet on localhost, so the app needs no VITE_FAUCET_URL;
+#   - Caddy obtains the TLS certificate itself.
+# Set FAUCET_TRUST_PROXY=1 for the faucet unit: it then takes the client IP from the
+# X-Forwarded-For header Caddy adds (for its per-IP limit).
+#
+# Install: copy to /etc/caddy/Caddyfile, replace the domain and the path, `systemctl reload caddy`.
+
+lend.example.com {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8790
+	}
+
+	handle {
+		root * /opt/tbill-lending/app/dist
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}
+
+# Faucet on its own host instead (the app then needs VITE_FAUCET_URL=https://faucet.example.com
+# at build time, and the faucet FAUCET_CORS_ORIGIN=https://lend.example.com):
+#
+# faucet.example.com {
+# 	reverse_proxy 127.0.0.1:8790
+# }

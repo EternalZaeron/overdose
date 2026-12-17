@@ -11,7 +11,19 @@ cd app && npm install && npm run dev      # http://localhost:5173
 ```
 
 Without the faucet the app still works for reading the pool, the issuer view and the stress
-test; only "Get test funds" needs it. `FAUCET_URL` points the dev server at another faucet.
+test; only "Get test funds" needs it, and it says so when the faucet does not answer.
+
+Where the app finds the faucet:
+
+- `VITE_FAUCET_URL=https://faucet.example.com` at build or dev time: the browser calls it
+  directly (the faucet must allow the app's origin, `FAUCET_CORS_ORIGIN`).
+- Otherwise the same origin's `/api`: the dev server proxies it to `FAUCET_URL` (default
+  `http://localhost:8790`); in production a reverse proxy does
+  (`services/ops/Caddyfile.example`).
+
+```sh
+VITE_FAUCET_URL=https://faucet.example.com npm run build   # static files in dist/
+```
 
 Wallets: Freighter on Testnet, or "Use a test key", which keeps a throwaway testnet key in
 this browser's localStorage and funds it with Friendbot.

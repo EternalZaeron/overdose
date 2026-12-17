@@ -15,6 +15,7 @@ export default function Stress() {
   const before = runs.steps.filter((s) => s.scenario === 'before');
   const liq = after.find((s) => s.action.startsWith('liquidate'));
   const B = runs.balances?.before;
+  const left = BigInt(Object.values(runs.balances?.after?.borrower?.positions?.collateral ?? {})[0] ?? 0);
   const navA = navOf(after);
   const navB = navOf(before);
 
@@ -34,9 +35,10 @@ export default function Stress() {
       <div className="intro">
         <h1>When the NAV falls, who can liquidate?</h1>
         <p>
-          Two loans against TBILL, two NAV drops, two liquidators, all on Stellar testnet. Blend lets
-          anyone fill a liquidation auction, but TBILL only moves to accounts its issuer approved.
-          A liquidator without approval pays the debt and then cannot take the collateral out.
+          Two loans against TBILL, the same NAV drop, two liquidators, all on Stellar testnet. Blend
+          lets anyone fill a liquidation auction, but TBILL only moves to accounts its issuer
+          approved. A liquidator without approval pays the debt and then cannot take the collateral
+          out.
         </p>
       </div>
 
@@ -44,8 +46,12 @@ export default function Stress() {
         <NavLadder
           marks={[
             { value: ONE, label: 'Before', tone: 'muted' },
-            ...(navA ? [{ value: navA, label: 'With our liquidator', tone: 'nav' }] : []),
-            ...(navB ? [{ value: navB, label: 'Without approval', tone: 'risk' }] : []),
+            ...(navA && navA === navB
+              ? [{ value: navA, label: 'After the write-down', tone: 'risk' }]
+              : [
+                  ...(navA ? [{ value: navA, label: 'With our liquidator', tone: 'nav' }] : []),
+                  ...(navB ? [{ value: navB, label: 'Without approval', tone: 'risk' }] : []),
+                ]),
           ]}
           caption="The oracle admin writes the NAV down with admin_set_nav, past the publisher's daily limits, as a fund would after a real loss."
         />
@@ -59,9 +65,10 @@ export default function Stress() {
           {B && (
             <div className="outcome">
               <p>
-                <b>{amount(B.outsider.stuckCollateral)} TBILL stuck in the pool.</b> The outsider repaid the
-                borrower's debt, owns the collateral on paper, and cannot withdraw it. Its wallet holds{' '}
-                {amount(B.outsider.tbill)} TBILL.
+                <b>{amount(B.outsider.stuckCollateral)} TBILL it cannot withdraw.</b> The outsider repaid the
+                borrower's debt and owns the collateral on paper; its wallet holds {amount(B.outsider.tbill)} TBILL.
+                It can still borrow against that collateral, so it now holds an economic position in a fund
+                the issuer never approved it for.
               </p>
             </div>
           )}
@@ -76,7 +83,8 @@ export default function Stress() {
               <p>
                 <b>Debt repaid, collateral sold back to the fund.</b> In one transaction the liquidator
                 paid {amount(liq.spent)} tUSD of debt, took {amount(liq.seized)} TBILL and redeemed it at the
-                redemption desk for {amount(liq.redeemed)} tUSD: {amount(liq.profit)} tUSD profit, nothing left in the pool.
+                redemption desk for {amount(liq.redeemed)} tUSD: {amount(liq.profit)} tUSD profit. The loan is closed with no
+                bad debt{left > 0n ? `; Blend leaves the remaining ${amount(left)} TBILL with the borrower` : ''}.
               </p>
             </div>
           )}
@@ -85,7 +93,7 @@ export default function Stress() {
 
       <p className="muted small">
         Recorded {new Date(runs.startedAt).toUTCString()} by <code>services/scripts/e2e.js</code>.
-        NAV before the drops: {price(ONE)}.
+        NAV before the drop: {price(ONE)}.
       </p>
     </div>
   );

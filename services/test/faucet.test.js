@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { refusal, recordClaim } from '../src/faucet.js';
+import { refusal, recordClaim, revokedByIssuer } from '../src/faucet.js';
 
 const A = 'GAUTIHJLQCWXIF4CZX2RE2PUX77S2BZ55XP4I4ZDPOQK57FZ34YSOVUP';
 const B = 'GCNIS5HD3AVNJYGQTXK2HLCSDW3RRPNRDO3YKYPBNUXVGREEGLA3AIMR';
@@ -26,4 +26,29 @@ test('faucet: daily cap across addresses, reset at 00:00 UTC', () => {
   const C = 'GCARGXILIZ4EQPYT363QRVUXP4AJKMDLU436KIVSXFJ63DCOKYRIIDY3';
   assert.equal(refusal(s, C, T0 + 2, limits).status, 429);
   assert.equal(refusal(s, C, T0 + 12 * 3600, limits), null); // next UTC day
+});
+
+test('faucet: per-IP daily limit', () => {
+  const lim = { ...limits, dailyCap: 100, ipDaily: 2 };
+  let s = recordClaim({}, A, T0, '1.2.3.4');
+  s = recordClaim(s, B, T0 + 1, '1.2.3.4');
+  const C = 'GCARGXILIZ4EQPYT363QRVUXP4AJKMDLU436KIVSXFJ63DCOKYRIIDY3';
+  assert.equal(refusal(s, C, T0 + 2, lim, '1.2.3.4').status, 429);
+  assert.equal(refusal(s, C, T0 + 2, lim, '5.6.7.8'), null);
+});
+
+test('faucet: an interrupted claim is resumed, not refused', () => {
+  const s = recordClaim({}, A, T0);
+  s.pending = { [A]: { started: T0 + 10, hashes: { authorize: 'h1' } } };
+  assert.equal(refusal(s, A, T0 + 20, limits), null);
+  recordClaim(s, A, T0 + 30);
+  assert.equal(s.pending[A], undefined);
+  assert.equal(refusal(s, A, T0 + 40, limits).status, 429);
+});
+
+test('faucet: never re-approves an address the issuer revoked', () => {
+  const s = { approved: { [A]: T0 } };
+  assert.equal(revokedByIssuer(s, A, false), true);
+  assert.equal(revokedByIssuer(s, A, true), false);
+  assert.equal(revokedByIssuer(s, B, false), false, 'never approved: a first approval');
 });

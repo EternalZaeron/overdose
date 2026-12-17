@@ -30,7 +30,11 @@ function StepList({ steps }) {
             {s.result === 'refused' && <em className="refused"> refused: {plainError(s.error)}</em>}
             {s.result === 'ok' && <em className="ok"> succeeds</em>}
           </span>
-          {s.hash ? <TxLink hash={s.hash} /> : <span className="muted">simulation</span>}
+          {s.hash ? (
+            <TxLink hash={s.hash} />
+          ) : (
+            <span className="muted">{s.result ? 'simulation' : /friendbot/.test(s.action) ? 'friendbot' : ''}</span>
+          )}
         </li>
       ))}
     </ol>

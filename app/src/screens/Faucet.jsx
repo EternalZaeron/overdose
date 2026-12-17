@@ -5,6 +5,11 @@ import { friendbot } from '../lib/wallet.js';
 import { amount } from '../lib/format.js';
 import { Result, TxLink, useAction } from '../components/ui.jsx';
 
+// The faucet service (services/src/faucet.js). Empty: same origin, i.e. the dev server's
+// /api proxy or a reverse proxy in front of the built app.
+const FAUCET = (import.meta.env.VITE_FAUCET_URL ?? '').replace(/\/$/, '');
+const FAUCET_HOST = FAUCET ? new URL(FAUCET).host : null;
+
 export default function Faucet() {
   const { wallet, me, refresh, record } = useApp();
   const [limits, setLimits] = useState(null);
@@ -14,12 +19,23 @@ export default function Faucet() {
   const [claim, runClaim] = useAction();
   const [got, setGot] = useState(null);
 
+  const [check, setCheck] = useState(0);
   useEffect(() => {
-    fetch('/api/faucet/status')
+    let stop = false;
+    fetch(`${FAUCET}/api/faucet/status`, { signal: AbortSignal.timeout(8000) })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then(setLimits)
-      .catch(() => setOffline(true));
-  }, [got]);
+      .then((l) => !stop && (setLimits(l), setOffline(false)))
+      .catch(() => !stop && setOffline(true));
+    return () => {
+      stop = true;
+    };
+  }, [got, check]);
+  // While the faucet is down, look again every 30 seconds.
+  useEffect(() => {
+    if (!offline) return undefined;
+    const t = setInterval(() => setCheck((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, [offline]);
 
   const needsTrust = me?.exists && (!me.tbillLine || !me.tusdLine);
 
@@ -38,14 +54,20 @@ export default function Faucet() {
   });
 
   const ask = () => runClaim(async () => {
-    const r = await fetch('/api/faucet', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: wallet.address }),
-    });
+    let r;
+    try {
+      r = await fetch(`${FAUCET}/api/faucet`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: wallet.address }),
+      });
+    } catch {
+      setOffline(true);
+      throw new Error('The faucet did not answer. Nothing was sent; try again in a minute.');
+    }
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(body.error ?? `Faucet answered ${r.status}`);
     setGot(body);
     await refresh();
-    return { hash: body.hashes.tbill };
+    return { hash: body.hashes.tbill ?? body.hashes.tusd ?? null };
   });
 
   return (
@@ -63,7 +85,21 @@ export default function Faucet() {
             everyone; {limits.usedToday} used today.
           </p>
         )}
-        {offline && <p className="error">The faucet service is not running. Start it with <code>npm run faucet</code> in <code>services/</code>.</p>}
+        {offline && (
+          <div className="banner caution faucet-down" role="status">
+            {FAUCET_HOST ? (
+              <p>The faucet at {FAUCET_HOST} is not answering. This page checks again every 30 seconds.</p>
+            ) : (
+              <p>
+                No faucet is answering. Running the app locally? Start one with <code>npm run faucet</code> in{' '}
+                <code>services/</code> (it needs the issuer keys), or build the app with <code>VITE_FAUCET_URL</code>{' '}
+                set to the hosted faucet.
+              </p>
+            )}
+            <p>Everything else works without it: the pool, the issuer view and the recorded stress test.</p>
+            <button type="button" className="quiet" onClick={() => setCheck((n) => n + 1)}>Check again</button>
+          </div>
+        )}
       </div>
 
       <ol className="checklist">
@@ -96,7 +132,8 @@ export default function Faucet() {
             <p className="note ok">
               Sent.{' '}
               {got.hashes.authorize && <><TxLink hash={got.hashes.authorize}>approval</TxLink>, </>}
-              <TxLink hash={got.hashes.tbill}>TBILL</TxLink>, <TxLink hash={got.hashes.tusd}>tUSD</TxLink>.{' '}
+              {got.hashes.tbill && <><TxLink hash={got.hashes.tbill}>TBILL</TxLink>, </>}
+              {got.hashes.tusd && <TxLink hash={got.hashes.tusd}>tUSD</TxLink>}.{' '}
               Now <a href="#borrow">borrow against it</a>.
             </p>
           )}

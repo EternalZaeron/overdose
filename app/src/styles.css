@@ -86,6 +86,9 @@ button.link:disabled { background: none; color: var(--ink-3); text-decoration: n
 .banner { border-radius: var(--radius-m); padding: 14px 18px; margin-bottom: 24px; max-width: none; font-size: 0.9375rem; }
 .banner.risk { background: var(--risk-wash); color: #6f1712; }
 .banner.caution { background: var(--caution-wash); color: #5e3c00; }
+.faucet-down { margin-top: 16px; }
+.faucet-down p { color: inherit; margin: 0; }
+.faucet-down p + p, .faucet-down p + button { margin-top: 8px; }
 
 /* Screen layout */
 .screen { display: flex; flex-direction: column; gap: 36px; }
