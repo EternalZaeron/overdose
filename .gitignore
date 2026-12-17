@@ -1,0 +1,11 @@
+# Rust's output directory
+target
+
+# Local settings
+.soroban
+.stellar
+
+# Internal notes and spike scratch (not published)
+spike/
+PLAN.md
+SECURITY-NOTES.md
