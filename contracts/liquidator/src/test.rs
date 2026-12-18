@@ -173,6 +173,11 @@ fn setup() -> T {
 }
 
 fn setup_with(sc: Scenario) -> T {
+    try_setup_with(sc).expect("Blend accepts an auction")
+}
+
+/// `setup_with`, or None when Blend accepts no auction on Alice.
+fn try_setup_with(sc: Scenario) -> Option<T> {
     // No JSON snapshots: each would hold the whole Blend deployment (~10k lines).
     let e = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
@@ -378,9 +383,9 @@ fn setup_with(sc: Scenario) -> T {
             )
             .is_ok()
         })
-        .expect("Blend accepts an auction");
+?;
 
-    T {
+    Some(T {
         pool,
         oracle,
         desk: RedemptionDeskClient::new(&e, &desk_id),
@@ -393,7 +398,7 @@ fn setup_with(sc: Scenario) -> T {
         alice,
         auction_pct,
         e,
-    }
+    })
 }
 
 fn breq(request_type: u32, address: &Address, amount: i128) -> BlendRequest {
@@ -955,3 +960,5 @@ fn largest_possible_liquidation_clears_the_desk() {
         quota
     );
 }
+
+mod fuzz;
