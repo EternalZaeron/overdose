@@ -16,3 +16,5 @@ soroban-sdk = { workspace = true, features = ["testutils"] }
 nav-oracle = { path = "../nav-oracle" }
 redemption-desk = { path = "../redemption-desk" }
 serde_json = "1"
+soroban-ledger-snapshot = "30.0.0"
+flate2 = "1"

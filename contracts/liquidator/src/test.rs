@@ -962,4 +962,5 @@ fn largest_possible_liquidation_clears_the_desk() {
 }
 
 mod blend_dust;
+mod mainnet_replay;
 mod fuzz;
