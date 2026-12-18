@@ -71,6 +71,18 @@ test('a move beyond the caps halts instead of clamping', () => {
   assert.equal(s.action, 'halt');
 });
 
+test('weekend: Friday NAV is re-signed flat, unless the source moved beyond the caps', () => {
+  // The flat-NAV assumption: on Saturday the source still says Friday's NAV, and the
+  // publisher re-signs it. If the source itself shows a move the oracle would refuse (a
+  // weekend write-down published by the administrator), the publisher halts: no flat
+  // heartbeat over a known loss, the feed goes stale within 24h and Blend stops lending.
+  const sat = FRI_STRIKE + DAY;
+  const flat = decide({ now: sat, last: last(ONE, FRI_STRIKE), feed, target: ONE, heartbeatAfter: 12 * H });
+  assert.deepEqual([flat.action, flat.nav, flat.reason], ['publish', ONE, 'heartbeat']);
+  const loss = decide({ now: sat, last: last(ONE, FRI_STRIKE), feed, target: (ONE * 98n) / 100n, heartbeatAfter: 12 * H });
+  assert.equal(loss.action, 'halt');
+});
+
 test('cap check is exact (no rounding)', () => {
   const at = (target) => decide({ now: FRI_STRIKE + 12 * H, last: last(ONE, FRI_STRIKE), feed, target, heartbeatAfter: 12 * H }).action;
   assert.equal(at(ONE + (ONE * 10n) / 10_000n), 'publish');

@@ -19,7 +19,8 @@ token was priced off a DEX. A fund has one true price, its NAV, published by the
 oracle takes only that NAV, from a dedicated publisher key, and bounds what any key can do:
 
 - at most +0.10% / -1% per update, and at most one update per 12 hours;
-- a hard band (today $0.90–$1.10) that even the admin cannot leave;
+- a hard band (today $0.90–$1.10) that even an admin write-down cannot leave (the admin
+  key can still change the band itself: see [Centralization](#centralization));
 - a price older than 24 hours is not served at all, so Blend stops lending instead of
   lending on a stale NAV.
 
@@ -59,6 +60,70 @@ approved by the issuer through the token's own flags, and every issuer action st
 
 What the issuer gets is a pool it can approve without worrying about unapproved holders
 ending up with its fund, prices it publishes itself, and a redemption path it controls.
+
+## Security testing
+
+Every claim below has a test that reproduces it on the real Blend wasm; a hypothesis
+without one does not count as a finding. All of them run with `cargo test --release`
+(`FUZZ_SEED` and `FUZZ_CASES` change the random runs).
+
+Each failure is classified as one of three, and they are never mixed:
+
+- **Theft of funds**: money ends up where it should not, such as a liquidator paid for an
+  unprofitable fill, a desk paying more than NAV, or a lender getting back less than it put
+  in beyond one unit of rounding.
+- **Transaction reverts** (liveness): nothing moves, but something that should go through
+  does not, such as a profitable liquidation refused or an honest deposit rejected. Funds
+  are safe; the cost is delay and, in a liquidation, possible bad debt.
+- **Griefing**: a revert that happens only because a third party acted first.
+
+| Stand | What it does | Result |
+|---|---|---|
+| Desk differential fuzz (`redemption-desk/src/fuzz.rs`) | 600 random token, oracle and dollar decimals (0–18), NAVs, fees and amounts against exact big-integer maths | **Found and fixed: transaction reverts.** The i128 intermediate overflowed long before the payout: with an 18-decimal token and a 14-decimal oracle (Reflector's) the desk refused anything above ~1.7e-16 tokens. Now exact in 256 bits; it refuses only payouts that do not fit in an i128. Never theft: every quote that went through was the exact floor. The deployed desk (7/7/7 decimals) refused only above 1.7e13 TBILL, so it was never affected and was not redeployed. |
+| Liquidator differential fuzz (`liquidator/src/test/fuzz.rs`) | Each point builds the same world twice: an approved probe sends Blend the liquidator's own requests to measure the true spend and seizure, then the liquidator runs. A third of the points put the profit floor at the true profit ±2 units; others let a third party act first (dollars or fund donated to the liquidator, a competing partial fill, a holder draining the desk) | No theft, no wrongly refused fill, no griefing in 800 points (160 in the default run). Mutants that drop the profit floor or round it down are caught. |
+| Blend near-zero supply (`liquidator/src/test/blend_dust.rs`) | The Hundred / Sonne / empty-market class on a fresh, empty reserve: one-unit first deposit plus a 100k donation, a donation before the first deposit, borrowing against the donated share, 120 random dust loops with the share price first raised ~4x by years of interest | No theft. Blend's `gulp` books a donation as backstop credit, so the share price never moves; the victim loses at most one unit, the attacker never ends ahead, every lender can leave. |
+| Real mainnet auctions (`liquidator/src/test/mainnet_replay.rs`) | A fork of Blend's FixedV2 pool at ledger 65827839, mid XLM liquidation cascade (2026-12-04). The 12 fills of auctions open then are applied in chain order, at their real ledgers, by their real fillers; then our liquidator takes each auction in place of the real filler | The fork reproduces every real fill to the unit. Our liquidator fills the 5 USDC/XLM auctions with exactly the spend and seizure the events imply, at a profit; it refuses the 7 with a EURC debt (`UnsupportedAuction`: transaction reverts, as designed for a one-dollar-token desk). |
+| Oracle key limits (`nav-oracle/src/test.rs`) | A stolen publisher key, walking the price for a day; a stolen admin key | Publisher key: at most +0.2% / -2% a day. **Admin key: theft-capable, open**: `set_feed` widens the band and `admin_set_nav` then marks any NAV (`tbill_admin_key_can_move_the_band_and_then_the_price`). See [Centralization](#centralization). |
+| Stale but re-signed NAV (`nav-oracle`, `services/test/logic.test.js`) | Friday's NAV re-signed over the weekend while the fund's value moved | Accepted by the oracle, which cannot know; that is an assumption, below. The Monday catch-up is capped at -1%, and a publisher whose source shows a larger move halts instead of re-signing. |
+
+The liquidator's reverts by design: an auction with assets other than TBILL and the
+dollar token (`UnsupportedAuction`), a fill the desk would not pay for with profit
+(`NotProfitable`), a desk that is paused or out of quota (`RedeemFailed`), a stale NAV.
+None of them moves money; each leaves the auction to someone else and to the keeper's
+next try, and the keeper alerts on the ones that need a person.
+
+### Assumption: NAV is flat between strikes
+
+A money-market fund strikes its NAV once per business day. On weekends and holidays the
+publisher re-signs the last NAV so the price stays fresh, and the oracle treats the fund
+as worth exactly that until the next strike. If the fund's real value moved in between,
+for example a holding defaulted on Saturday, the pool keeps lending at Friday's NAV until
+Monday. What bounds this: a re-signed price still expires 24 hours after it was signed;
+the publisher halts instead of re-signing if its source shows a move beyond the caps; and
+on Monday the publisher can move the price by at most -1%, so a larger loss needs the
+admin's write-down. For a T-bill fund at 4.5% a weekend is worth about 2.5 bps of accrual.
+
+### Centralization
+
+On testnet one key, `deployer`, is the admin of the NAV oracle, the desk and the Blend
+pool, and the owner of the liquidator. That key alone can:
+
+- reprice any asset at once (`set_feed` to move the band, then `admin_set_nav`), and with
+  it let a borrower take out far more than the collateral is worth;
+- withdraw the desk's dollars and the liquidator's inventory;
+- change the pool's status and parameters (Blend queues reserve changes for a week, but
+  `update_pool` and `set_status` take effect at once).
+
+The publisher, keeper and pool-guard keys on the server cannot do any of this. For
+production we propose:
+
+- **Separate holders**: the issuer administers the oracle and the desk, the operator owns
+  the liquidator, the pool admin is a third party.
+- **Multisig**: each admin a Stellar account with several signers and a threshold above
+  one (`set-options`), which needs no contract change.
+- **Timelock** on `set_feed` and on upward `admin_set_nav` moves (queue, wait 48 hours,
+  execute, visible on chain), while downward write-downs stay immediate: a delay there
+  would leave lenders exposed to a loss everyone already knows about.
 
 ## Market
 
@@ -153,9 +218,8 @@ its code hash equals the Blend build our integration tests run against
 - Testnet only. TBILL and tUSD are test tokens; the NAV source is a 4.5% business-day
   accrual standing in for a fund administrator's NAV.
 - The redemption desk stands in for the issuer's real redemption window.
-- One key (`deployer`) administers the oracle, desk and liquidator; in production these
-  would be the issuer's and the operator's separate multisigs, with a timelock on oracle
-  changes.
+- One key (`deployer`) administers the oracle, desk, pool and liquidator; see
+  [Centralization](#centralization) for what it can do and the proposed fix.
 - Real BENJI pays its yield as new shares. Shares credited to the pool's address would go
   to Blend's backstop (`gulp`), not to borrowers; a production version needs the issuer to
   credit them to the depositors.
