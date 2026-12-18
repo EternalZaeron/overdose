@@ -81,10 +81,14 @@ export function poolLiquidity(reserve) {
   return max > borrowed ? max - borrowed : 0n;
 }
 
-/** Utilization of a reserve, 7 decimals. */
+/**
+ * Utilization of a reserve, 7 decimals. Uses the stored d_rate: the interest accrued since
+ * the last update is far too small to move the rate, and accruing it here would recurse
+ * (the accrual itself needs the rate).
+ */
 export function utilization(reserve) {
   const supplied = fromB(reserve.data.b_supply, reserve);
-  const borrowed = fromD(reserve.data.d_supply, reserve);
+  const borrowed = (BigInt(reserve.data.d_supply) * BigInt(reserve.data.d_rate)) / SCALAR_12;
   return supplied === 0n ? 0n : (borrowed * SCALAR_7) / supplied;
 }
 

@@ -7,6 +7,7 @@ Wants=network-online.target
 After=network-online.target
 # Never give up restarting (the default stops after 5 failures in 10 s).
 StartLimitIntervalSec=0
+OnFailure=tbill-alert@%n.service
 
 [Service]
 Type=simple
@@ -24,7 +25,6 @@ RestartSec=10
 # alerts at most every 15 minutes. With Restart=always the unit never reaches "failed",
 # so OnFailure= alone would stay silent.
 ExecStopPost=/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || exec @NODE@ scripts/alert.js %n "stopped ($$SERVICE_RESULT, $$EXIT_CODE $$EXIT_STATUS), restarting"'
-OnFailure=tbill-alert@%n.service
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=tbill-publisher

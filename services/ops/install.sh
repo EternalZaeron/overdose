@@ -39,8 +39,10 @@ for u in "$USER_NAME" "$FAUCET_USER"; do
 done
 [ "$USER_NAME" != "$FAUCET_USER" ] || { echo "the faucet needs its own user" >&2; exit 1; }
 
-# Dependencies, installed by the service user from the lockfile.
-su - "$USER_NAME" -s /bin/sh -c "cd '$DIR/services' && PATH='$SERVICE_PATH' '$NPM' ci --omit=dev --no-audit --no-fund"
+# Dependencies from the lockfile, installed by root without install scripts (none of them
+# needs one): the services can read their code but not change it.
+(cd "$DIR/services" && PATH="$SERVICE_PATH" "$NPM" ci --omit=dev --ignore-scripts --no-audit --no-fund)
+chmod -R a+rX "$DIR/services/node_modules"
 
 mkdir -p "$DIR/services/.state"
 chown -R "$USER_NAME" "$DIR/services/.state"
