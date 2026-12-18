@@ -3,7 +3,7 @@
 import { hostname } from 'node:os';
 
 export async function alert(text) {
-  const line = `TBILL lending on ${hostname()}: ${text}`;
+  const line = `Overdose on ${hostname()}: ${text}`;
   console.log(`<1>${line}`);
   const url = process.env.ALERT_WEBHOOK_URL;
   if (!url) return;

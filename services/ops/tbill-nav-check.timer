@@ -1,5 +1,5 @@
 [Unit]
-Description=TBILL lending: check NAV freshness every 15 minutes
+Description=Overdose: check NAV freshness every 15 minutes
 
 [Timer]
 OnBootSec=5min

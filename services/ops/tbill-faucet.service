@@ -4,7 +4,7 @@
 # and the publisher/keeper user never holds an issuer key. Put it behind the app's domain
 # (ops/Caddyfile.example) so the browser reaches it at /api.
 [Unit]
-Description=TBILL lending: faucet
+Description=Overdose: faucet
 Wants=network-online.target
 After=network-online.target
 # Never give up restarting (the default stops after 5 failures in 10 s).

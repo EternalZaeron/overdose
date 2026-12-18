@@ -1,7 +1,7 @@
 # Liquidation keeper: opens auctions, liquidates through the liquidator contract, and puts
 # the pool on ice when the issuer freezes it. Keys: the operator and the pool guardian.
 [Unit]
-Description=TBILL lending: liquidation keeper
+Description=Overdose: liquidation keeper
 Wants=network-online.target
 After=network-online.target
 # Never give up restarting (the default stops after 5 failures in 10 s).

@@ -1,12 +1,15 @@
-# T-bill lending on Stellar
+# Overdose
 
 Borrow dollars against a tokenized money-market fund on [Blend v2](https://blend.capital),
 without breaking the rules of the fund's issuer.
 
+**Live on Stellar testnet: [overdose.pw](https://overdose.pw)**. The faucet there gives you
+issuer approval, TBILL and tUSD, so you can borrow within a minute.
+
 Tokenized funds such as Franklin Templeton's BENJI are permissioned Stellar assets: the
 issuer approves every holder (`AUTH_REQUIRED`), can freeze a holder (`REVOCABLE`) and can
 take tokens back (`CLAWBACK`). A lending pool has to respect that, or it quietly breaks.
-This project is the layer that makes Blend safe for such collateral: a NAV oracle that
+Overdose is the layer that makes Blend safe for such collateral: a NAV oracle that
 cannot be pushed around, a redemption desk, a liquidator the issuer approves, and the
 keeper that runs them, all deployed and exercised on testnet.
 

@@ -1,5 +1,5 @@
 {
-  "name": "TBILL Lending",
+  "name": "Overdose",
   "backstop_take_rate": 1000000,
   "max_positions": 4,
   "min_collateral": "1000000000",

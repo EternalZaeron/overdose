@@ -1,7 +1,7 @@
 # One-shot check that the on-chain NAV is fresh; fails (and triggers the alert) when the
 # NAV is older than NAV_MAX_AGE (default 22 h, two hours before Blend stops the pool).
 [Unit]
-Description=TBILL lending: NAV freshness check
+Description=Overdose: NAV freshness check
 OnFailure=tbill-alert@%n.service
 
 [Service]

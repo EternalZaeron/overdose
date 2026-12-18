@@ -1,6 +1,6 @@
 # Agent instructions
 
-Lending against a permissioned tokenized fund (TBILL: AUTH_REQUIRED, REVOCABLE, CLAWBACK) on
+Overdose: lending against a permissioned tokenized fund (TBILL: AUTH_REQUIRED, REVOCABLE, CLAWBACK) on
 Blend v2, Stellar testnet. Start with `README.md`; `services/README.md` covers deploy, the
 services and operations.
 
