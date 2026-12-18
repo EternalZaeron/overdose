@@ -19,6 +19,11 @@
 // left usable. A keeper running as a systemd unit on this machine is stopped for the run
 // (it would race the outsider and share the operator key) and started again afterwards.
 //
+// E2E_KEEPER=server: no keeper is started here. The keeper that runs 24/7 on the server
+// (ssh host E2E_SERVER, default stellar-do) does the work, and the run follows its journal
+// over ssh. The outsider in BEFORE then fills early (E2E_OUTSIDER_WAIT, default 150
+// ledgers), before the auction is profitable for our liquidator, so the two do not race.
+//
 // Writes every transaction hash and the final balances to deploy/e2e-run.md and
 // deploy/e2e-run.json. Issuer/admin keys come from the stellar CLI store only.
 import { execFileSync, spawn } from 'node:child_process';
@@ -29,7 +34,9 @@ import { Chain, REPO, arg, keypair, loadDeployment, log, sleep } from '../src/ch
 const ONE = 10_000_000n;
 const NAV_START = ONE; // $1.00
 const NAV_DOWN = BigInt(process.env.E2E_NAV_DOWN ?? 9_000_000n); // $0.90, the oracle's lower bound
-const OUTSIDER_WAIT = Number(process.env.E2E_OUTSIDER_WAIT ?? 200); // ledgers into the auction
+const SERVER_KEEPER = process.env.E2E_KEEPER === 'server';
+const SERVER = process.env.E2E_SERVER ?? 'stellar-do';
+const OUTSIDER_WAIT = Number(process.env.E2E_OUTSIDER_WAIT ?? (SERVER_KEEPER ? 150 : 200)); // ledgers into the auction
 const KEEPER_UNIT = process.env.E2E_KEEPER_UNIT ?? 'tbill-keeper';
 const WITHDRAW_ALL = 100_000_000_000_000_000_000n;
 
@@ -48,7 +55,12 @@ const run = {
   network: 'testnet',
   startedAt: new Date().toISOString(),
   contracts: C,
+  keeper: SERVER_KEEPER ? `server (${SERVER}, systemd unit ${KEEPER_UNIT})` : 'child process of this run',
   steps: (previous?.steps ?? []).filter((st) => keepOld(st.scenario)),
+  // When each scenario's rows were recorded: kept ones come from an earlier run.
+  recorded: Object.fromEntries(
+    ALL.map((st) => [st, keepOld(st) ? (previous.recorded?.[st] ?? previous.startedAt) : new Date().toISOString()]),
+  ),
   balances: Object.fromEntries(Object.entries(previous?.balances ?? {}).filter(([k]) => keepOld(k))),
 };
 
@@ -131,12 +143,20 @@ function startKeeper() {
   const waiters = [];
   let child;
   let stopped = false;
+  // Server mode: every (re)connect replays the journal since this run started following it,
+  // so a dropped ssh session loses no line; lines already seen are skipped.
+  const since = Math.floor(Date.now() / 1000) - 5;
+  const lines = new Set();
   // Like systemd would: if the keeper exits during a scenario, start it again.
   const spawnChild = () => {
-    child = spawn(process.execPath, ['src/keeper.js'], {
-      cwd: `${REPO}services`,
-      env: { ...process.env, HEALTH_EVERY: '3' },
-    });
+    child = SERVER_KEEPER
+      ? // Follow the server keeper's log from now on; nothing runs locally.
+        spawn('ssh', ['-o', 'ServerAliveInterval=20', '-o', 'ServerAliveCountMax=6', SERVER,
+          'journalctl', '-u', KEEPER_UNIT, '-f', '--since', `@${since}`, '-o', 'cat'])
+      : spawn(process.execPath, ['src/keeper.js'], {
+          cwd: `${REPO}services`,
+          env: { ...process.env, HEALTH_EVERY: '3' },
+        });
     child.stdout.on('data', onData);
     child.stderr.on('data', (c) => process.stderr.write(c));
     child.on('exit', (code) => {
@@ -152,6 +172,8 @@ function startKeeper() {
     while ((i = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, i);
       buf = buf.slice(i + 1);
+      if (lines.has(line)) continue;
+      lines.add(line);
       let ev;
       try {
         ev = JSON.parse(line);
@@ -234,7 +256,22 @@ async function before() {
   await setNav(S, NAV_DOWN);
 
   let auctionLedger;
+  // With the server keeper live, it may open the auction before the outsider does: then the
+  // outsider fills that one.
+  const existing = async () => {
+    try {
+      return await read(C.pool, 'get_auction', [arg.u32(0), arg.address(b)]);
+    } catch {
+      return null;
+    }
+  };
   for (let pct = 100; pct >= 1 && !auctionLedger; pct -= 1) {
+    const open = await existing();
+    if (open) {
+      auctionLedger = Number(open.block) - 1;
+      record(S, 'keeper (server)', `had already opened the auction (block ${open.block})`, null);
+      break;
+    }
     const args = [arg.u32(0), arg.address(b), arg.addresses([C.tusd]), arg.addresses([C.tbill]), arg.u32(pct)];
     if ((await chain.simulate(o, C.pool, 'new_auction', args)).ok) {
       auctionLedger = record(S, 'outsider', `new_auction ${pct}% on the borrower`, await chain.send(outsider, C.pool, 'new_auction', args)).ledger;
@@ -244,6 +281,7 @@ async function before() {
   log('e2e.waiting_ledgers', { until: auctionLedger + OUTSIDER_WAIT });
   while ((await chain.latestLedger()) < auctionLedger + OUTSIDER_WAIT) await sleep(10_000);
 
+  if (!(await existing())) throw new Error('the auction on the small borrower is gone before the outsider could fill it');
   const fill = [arg.request(6, b, 100), arg.request(5, C.tusd, 2_000n * ONE)];
   const tryFull = await simSubmit(o, [...fill, arg.request(3, C.tbill, WITHDRAW_ALL)]);
   record(S, 'outsider', 'fill + repay + withdraw TBILL (simulated)', null, { result: tryFull.ok ? 'ok' : 'refused', error: tryFull.ok ? null : firstError(tryFull.error) });
@@ -352,7 +390,7 @@ Started ${run.startedAt}, finished ${run.finishedAt ?? '(running)'}. Produced by
 ${run.error ? `\n**The run stopped with an error:** \`${run.error}\`\n` : ''}
 ## After: our liquidator (authorized by the TBILL issuer)
 
-NAV written down to $${fmt(NAV_DOWN)}. The keeper opened the auction and liquidated on its own.
+NAV written down to $${fmt(NAV_DOWN)}. The keeper opened the auction and liquidated on its own. Keeper: ${run.keeper ?? 'child process of this run'}.
 
 | Actor | Action | Transaction | Ledger |
 |---|---|---|---|
@@ -384,7 +422,7 @@ The outsider paid the debt and owns the collateral on paper, but cannot take it 
 ` : ''}
 ## Issuer freezes the pool
 
-The TBILL issuer revokes the pool's authorization. The keeper, holding the pool admin key, puts the pool on ice so nobody can borrow against collateral that cannot be liquidated; repaying still works. When the issuer restores the authorization the keeper reactivates the pool.
+${run.recorded?.freeze && run.recorded.freeze < run.startedAt ? `Recorded in an earlier run (${run.recorded.freeze}), against the same contracts.\n\n` : ''}The TBILL issuer revokes the pool's authorization. The keeper, holding the pool admin key, puts the pool on ice so nobody can borrow against collateral that cannot be liquidated; repaying still works. When the issuer restores the authorization the keeper reactivates the pool.
 
 | Actor | Action | Transaction | Ledger |
 |---|---|---|---|
@@ -412,7 +450,7 @@ async function main() {
   TUSD = new Asset('TUSD', d.accounts.tusdIssuer);
   let restart = false;
   try {
-    restart = stopServiceKeeper();
+    restart = SERVER_KEEPER ? false : stopServiceKeeper();
     if (SCENARIOS.includes('after')) await after();
     if (SCENARIOS.includes('before')) await before();
     if (SCENARIOS.includes('freeze')) await freeze();
