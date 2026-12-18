@@ -838,7 +838,8 @@ fn tbill_stolen_key_cannot_force_liquidations_in_a_day() {
 
 #[test]
 fn tbill_admin_cannot_leave_the_band() {
-    // A stolen admin key could otherwise mark NAV at 2.0 and borrow 1.7x the collateral.
+    // admin_set_nav alone stays in the band: a mistyped write-down cannot mark NAV at 2.0.
+    // This guards against mistakes, not against a stolen admin key: see the next test.
     let t = setup();
     t.c.set_feed(&t.fund, &tbill_cfg());
     for bad in [ONE * 11 / 10 + 1, ONE * 9 / 10 - 1, 2 * ONE] {
@@ -846,6 +847,59 @@ fn tbill_admin_cannot_leave_the_band() {
     }
     t.admin_publish(ONE * 11 / 10).unwrap();
     t.admin_publish(ONE * 9 / 10).unwrap();
+}
+
+/// Centralization, reproduced: the admin key also owns `set_feed`, so in two calls it
+/// widens the band and marks any NAV, immediately. One key therefore decides every price
+/// Blend sees, and with the deployed 0.9 collateral factor a 10x NAV lets a borrower take
+/// out nine times its collateral. Not fixed on testnet; the README proposes a multisig and
+/// a timelock on `set_feed` and on upward `admin_set_nav` moves.
+#[test]
+fn tbill_admin_key_can_move_the_band_and_then_the_price() {
+    let t = setup();
+    t.c.set_feed(&t.fund, &tbill_cfg());
+    assert_eq!(t.admin_publish(10 * ONE), Err(OracleError::OutOfBounds));
+    t.c.set_feed(
+        &t.fund,
+        &NavConfig {
+            max_price: 10 * ONE,
+            ..tbill_cfg()
+        },
+    );
+    t.admin_publish(10 * ONE).unwrap();
+    assert_eq!(t.last_price(), 10 * ONE);
+    // The same key re-prices the dollar feed too.
+    t.c.set_feed(
+        &t.usd,
+        &NavConfig {
+            min_price: ONE / 10,
+            fixed_price: ONE / 10,
+            ..usd_cfg()
+        },
+    );
+    assert_eq!(t.c.lastprice(&Asset::Stellar(t.usd.clone())).unwrap().price, ONE / 10);
+}
+
+/// The other side of staleness: the publisher re-signs Friday's NAV over the weekend, and
+/// the oracle cannot know whether the fund's real value moved meanwhile. That is an
+/// assumption (the NAV is flat between strikes), stated in the README. What bounds it:
+/// a re-signed price still expires 24 hours after it was signed, and the catch-up on
+/// Monday is capped like any move, so a fund that lost 5% over the weekend shows up as
+/// -1% from the publisher and the rest needs the admin's write-down.
+#[test]
+fn tbill_weekend_resign_is_flat_and_the_catch_up_is_capped() {
+    let t = setup();
+    t.c.set_feed(&t.fund, &tbill_cfg());
+    for day in 1..=2 {
+        t.at(FRIDAY_4PM + day * DAY);
+        t.publish(ONE).unwrap(); // the oracle accepts Friday's NAV again: it cannot tell
+    }
+    t.at(FRIDAY_4PM + 3 * DAY);
+    let real = ONE * 95 / 100;
+    assert_eq!(t.publish(real), Err(OracleError::MoveTooLarge));
+    t.publish(ONE * 99 / 100).unwrap();
+    t.admin_publish(real).unwrap();
+    assert_eq!(t.last_price(), real);
 }
 
 #[test]
