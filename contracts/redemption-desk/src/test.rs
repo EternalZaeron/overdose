@@ -455,11 +455,22 @@ fn config_limits() {
     });
 }
 
+/// A huge amount is priced exactly as long as the payout fits in an i128 (the arithmetic
+/// is 256-bit); only a payout beyond i128 is refused, cleanly.
 #[test]
-fn absurd_amount_overflows_cleanly() {
+fn absurd_amount_is_exact_or_refused_cleanly() {
+    use num_bigint::BigInt;
     let t = setup();
+    let fee = t.desk.config().fee_bps as i64;
+    let exact = |fund_in: i128| {
+        BigInt::from(fund_in) * BigInt::from(ONE * 102 / 100) * BigInt::from(10_000 - fee)
+            / (BigInt::from(ONE) * BigInt::from(10_000))
+    };
+    let half = i128::MAX / 2;
+    assert_eq!(BigInt::from(t.desk.quote(&half)), exact(half));
+    // NAV $1.02 x (1 - fee) > 1: the payout for i128::MAX does not fit.
     assert_eq!(
-        t.desk.try_quote(&(i128::MAX / 2)),
+        t.desk.try_quote(&i128::MAX),
         Err(Ok(DeskError::Overflow.into()))
     );
 }

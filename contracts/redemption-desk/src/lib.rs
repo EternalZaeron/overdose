@@ -22,7 +22,7 @@
 
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
-    panic_with_error, token::TokenClient, Address, Env, Symbol,
+    panic_with_error, token::TokenClient, Address, Env, Symbol, I256,
 };
 
 const BPS: i128 = 10_000;
@@ -344,8 +344,13 @@ fn validate(e: &Env, c: &DeskConfig) {
 }
 
 /// `fund_in x NAV x (1 - fee)`, converted between the oracle's, the fund token's and the
-/// dollar token's decimals. All multiplications first, one floor division last.
+/// dollar token's decimals, rounded down (the remainder stays with the desk).
 /// Returns (dollars out, NAV used).
+///
+/// Exact in 256 bits: with x = fund_in x nav (< 2^254), m = 10^usd_dec x (10_000 - fee) and
+/// d = 10^price_dec x 10^fund_dec x 10_000, floor(x m / d) = q m + floor(r m / d) where
+/// x = q d + r. No intermediate leaves 256 bits while the result fits in an i128, so the
+/// desk refuses (Overflow) only payouts that do not fit, whatever the decimals.
 fn quote_inner(e: &Env, fund_in: i128, fee_bps: u32) -> (i128, i128) {
     let fund: Address = get(e, DataKey::Fund);
     let oracle = PriceFeedClient::new(e, &get(e, DataKey::Oracle));
@@ -358,18 +363,28 @@ fn quote_inner(e: &Env, fund_in: i128, fee_bps: u32) -> (i128, i128) {
     let price_dec = oracle.decimals();
 
     let overflow = || -> ! { panic_with_error!(e, DeskError::Overflow) };
-    let pow10 = |d: u32| 10i128.checked_pow(d).unwrap_or_else(|| overflow());
-    let num = fund_in
-        .checked_mul(nav)
-        .and_then(|v| v.checked_mul(pow10(usd_dec)))
-        .and_then(|v| v.checked_mul(BPS - fee_bps as i128))
-        .unwrap_or_else(|| overflow());
-    let den = pow10(price_dec)
-        .checked_mul(pow10(fund_dec))
-        .and_then(|v| v.checked_mul(BPS))
-        .unwrap_or_else(|| overflow());
-    (num / den, nav)
+    // r x m < 10^(price_dec + fund_dec + usd_dec) x 10^8 must stay below 2^255. Real tokens
+    // and oracles have at most 18 decimals each.
+    if fund_dec + usd_dec + price_dec > 66 {
+        overflow();
+    }
+    let pow10 = |d: u32| I256::from_i128(e, 10i128.checked_pow(d).unwrap_or_else(|| overflow()));
+    let x = I256::from_i128(e, fund_in).mul(&I256::from_i128(e, nav));
+    let m = pow10(usd_dec).mul(&I256::from_i128(e, BPS - fee_bps as i128));
+    let d = pow10(price_dec)
+        .mul(&pow10(fund_dec))
+        .mul(&I256::from_i128(e, BPS));
+    let q = x.div(&d);
+    let r = x.rem_euclid(&d);
+    // The payout is at least q x m: past i128::MAX / m it cannot fit.
+    if q > I256::from_i128(e, i128::MAX).div(&m) {
+        overflow();
+    }
+    let out = q.mul(&m).add(&r.mul(&m).div(&d));
+    (out.to_i128().unwrap_or_else(|| overflow()), nav)
 }
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod fuzz;
