@@ -16,6 +16,17 @@ services and operations.
 - `app/` — React + Vite front end; reads `deploy/testnet.json` and `deploy/e2e-run.json`.
 - `deploy/` — pool, feed and desk parameters (tests read the same files) and testnet addresses.
 
+## How to run
+
+Live app: https://overdose.pw (testnet). Locally, against the deployed contracts:
+
+```sh
+cd app && npm ci && npm run dev   # http://localhost:5173; /api goes to the faucet at overdose.pw
+```
+
+Set `FAUCET_URL=http://localhost:8790` to use a faucet you run yourself (`cd services && npm run faucet`,
+needs the TBILL and tUSD issuer keys in your Stellar CLI).
+
 ## Build and test
 
 ```sh

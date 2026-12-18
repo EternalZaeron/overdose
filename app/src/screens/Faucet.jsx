@@ -93,9 +93,9 @@ export default function Faucet() {
                 <p>The faucet at {FAUCET_HOST} is not answering. This page checks again every 30 seconds.</p>
               ) : (
                 <p>
-                  No faucet is answering. Running the app locally? Start one with <code>npm run faucet</code> in{' '}
-                  <code>services/</code> (it needs the issuer keys), or build the app with <code>VITE_FAUCET_URL</code>{' '}
-                  set to the hosted faucet.
+                  No faucet is answering. The dev server forwards <code>/api</code> to the public faucet at
+                  overdose.pw; check your connection, or use the app at{' '}
+                  <a href="https://overdose.pw/#faucet">overdose.pw</a> directly.
                 </p>
               )}
               <p>Everything else works without it: the pool, the issuer view and the recorded stress test.</p>
