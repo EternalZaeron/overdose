@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useApp } from '../App.jsx';
+import { ConnectButtons, useApp } from '../App.jsx';
 import { ALL, C, REQ, arg, submit } from '../lib/chain.js';
 import { position } from '../lib/blend.js';
 import { amount, parseAmount, price } from '../lib/format.js';
@@ -14,52 +14,61 @@ export default function Borrow() {
 
   return (
     <div className="screen">
-      <div className="intro">
-        <h1>Borrow dollars against a tokenized T-bill fund</h1>
-        <p>
-          Deposit TBILL, borrow tUSD against up to 90% of its net asset value, and keep earning
-          the fund's yield. The fund's issuer decides who may hold TBILL, so first check that your
-          account is on its list.
-        </p>
-      </div>
-
-      <div className="columns">
-        <div className="steps">
-          <Step n={1} title="Connect a wallet" done={Boolean(wallet)}>
-            {!wallet && <p>Use Freighter on Testnet, or a test key kept in this browser.</p>}
-            {wallet && <p>Connected. TBILL in wallet: <b className="num">{amount(me?.tbill)}</b>, tUSD: <b className="num">{amount(me?.tusd)}</b></p>}
-          </Step>
-
-          <Step n={2} title="Issuer approval" done={authorized} blocked={!wallet}>
-            {wallet && me && authorized && <p>The issuer has authorized this account to hold TBILL.</p>}
-            {wallet && me && !authorized && (
-              <p>
-                This account is not authorized to hold TBILL yet. On testnet you can get approval and
-                test funds from the <a href="#faucet">faucet</a>; on mainnet this is the fund's KYC.
-              </p>
-            )}
-          </Step>
-
-          <Step n={3} title="Deposit TBILL as collateral" blocked={!authorized || frozen}>
-            <Deposit />
-          </Step>
-
-          <Step n={4} title="Borrow tUSD" blocked={!authorized || frozen || !p?.collateral}>
-            <BorrowForm p={p} />
-          </Step>
+      <section className="hero">
+        <div className="hero-copy">
+          <p className="kicker">Lending pool on Blend v2, Stellar testnet</p>
+          <h1>Borrow dollars against a T‑bill fund.</h1>
+          <p className="lead">
+            Deposit TBILL, borrow tUSD against up to 90% of its net asset value, and keep earning
+            the fund's yield. The issuer decides who may hold TBILL, so the first check is whether
+            your account is on its list.
+          </p>
         </div>
+        <div className="card" aria-label="Borrow">
+          <h2>Borrow</h2>
+          <p className="card-sub">Four steps, each one a transaction you sign.</p>
+          <div className="steps">
+            <Step n={1} title="Connect a wallet" done={Boolean(wallet)}>
+              {!wallet && (
+                <>
+                  <p>Freighter on Testnet, or a test key kept in this browser.</p>
+                  <ConnectButtons className="connect" />
+                </>
+              )}
+              {wallet && <p>TBILL in wallet <b className="num">{amount(me?.tbill)}</b>, tUSD <b className="num">{amount(me?.tusd)}</b></p>}
+            </Step>
 
-        <aside className="panel" aria-label="Your position">
-          <h2>Your position</h2>
-          {!p && <p className="muted">Connect a wallet to see your position.</p>}
-          {p && <PositionSummary p={p} />}
+            <Step n={2} title="Issuer approval" done={authorized} blocked={!wallet}>
+              {wallet && me && authorized && <p>The issuer has approved this account to hold TBILL.</p>}
+              {wallet && me && !authorized && (
+                <p>
+                  Not approved yet. On testnet the <a href="#faucet">faucet</a> approves you and sends
+                  test funds; on mainnet this is the fund's KYC.
+                </p>
+              )}
+            </Step>
+
+            <Step n={3} title="Deposit TBILL as collateral" blocked={!authorized || frozen}>
+              <Deposit />
+            </Step>
+
+            <Step n={4} title="Borrow tUSD" blocked={!authorized || frozen || !p?.collateral}>
+              <BorrowForm p={p} />
+            </Step>
+          </div>
+        </div>
+      </section>
+
+      <section className="frame position" aria-label="Your position">
+        <div className="position-top">
+          <div>
+            <h2>Where your loan stands</h2>
+            {!p && <p className="muted">Connect a wallet to see your collateral, debt and liquidation price.</p>}
+            {p && <PositionSummary p={p} />}
+          </div>
           {p && <Exit p={p} />}
-        </aside>
-      </div>
-
-      {pool && (
-        <section className="ladder-section">
-          <h2>Where your loan stands</h2>
+        </div>
+        {pool && (
           <NavLadder
             marks={[
               ...(p?.nav ? [{ value: p.nav, label: 'NAV now', tone: 'nav' }] : []),
@@ -69,15 +78,15 @@ export default function Borrow() {
             danger={p?.liquidationNav}
             caption={caption(p)}
           />
-        </section>
-      )}
+        )}
+      </section>
     </div>
   );
 }
 
 function caption(p) {
   if (!p?.liquidationNav) {
-    return `The fund's NAV is published by the issuer's oracle, at most 0.25% higher per 12 hours and up to 10% lower. Borrow to see your liquidation price.`;
+    return `The fund's NAV is published by the issuer's oracle, at most 0.1% higher and 1% lower per update, at most every 12 hours. Borrow to see your liquidation price.`;
   }
   const drop = Number(((p.nav - p.liquidationNav) * 10000n) / p.nav) / 100;
   return drop > 0
@@ -92,7 +101,7 @@ function Step({ n, title, done, blocked, children }) {
         <span className="step-n" aria-hidden="true">{done ? '✓' : n}</span>
         {title}
       </h3>
-      <div className="step-body">{children}</div>
+      {!blocked && <div className="step-body">{children}</div>}
     </section>
   );
 }
@@ -105,7 +114,7 @@ const BORROW_LIMIT = {
 function PositionSummary({ p }) {
   const tone = p.health === null ? '' : p.health < 1 ? 'risk' : p.health < 1.1 ? 'caution' : 'ok';
   return (
-    <dl className="stats">
+    <dl className="stats wide">
       <Stat label="Collateral" value={`${amount(p.collateral)} TBILL`} sub={p.nav ? `worth $${amount((p.collateral * p.nav) / 10_000_000n)}` : 'no fresh price'} />
       <Stat label="Debt" value={`${amount(p.debt)} tUSD`} sub="interest included" />
       <Stat

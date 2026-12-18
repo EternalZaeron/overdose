@@ -20,23 +20,41 @@ export default function Steps({ steps }) {
   );
 }
 
+// A refusal is shown as a short code in its row; what the code means is said once, under the list.
+const codeOf = (s) => /#(\d+)/.exec(s.error ?? '')?.[1] ?? null;
+
 function StepList({ steps }) {
+  const reasons = new Map();
+  for (const s of steps) if (s.result === 'refused') reasons.set(codeOf(s) ?? s.error, plainError(s.error));
   return (
-    <ol className="txlist">
-      {steps.map((s, i) => (
-        <li key={i}>
-          <span>
-            <span className="actor">{s.actor}</span> {s.action}
-            {s.result === 'refused' && <em className="refused"> refused: {plainError(s.error)}</em>}
-            {s.result === 'ok' && <em className="ok"> succeeds</em>}
-          </span>
-          {s.hash ? (
-            <TxLink hash={s.hash} />
-          ) : (
-            <span className="muted">{s.result ? 'simulation' : /friendbot/.test(s.action) ? 'friendbot' : ''}</span>
-          )}
-        </li>
-      ))}
-    </ol>
+    <>
+      <ol className="txlist">
+        {steps.map((s, i) => (
+          <li key={i}>
+            <span>
+              <span className="actor">{s.actor}</span> {s.action}
+              {s.result === 'refused' && (
+                <em className="refused" title={plainError(s.error)}> refused{codeOf(s) ? `, #${codeOf(s)}` : ''}</em>
+              )}
+              {s.result === 'ok' && <em className="ok"> succeeds</em>}
+            </span>
+            {s.hash ? (
+              <TxLink hash={s.hash} />
+            ) : (
+              <span className="muted">{s.result ? 'simulation' : /friendbot/.test(s.action) ? 'friendbot' : ''}</span>
+            )}
+          </li>
+        ))}
+      </ol>
+      {reasons.size > 0 && (
+        <ul className="reasons">
+          {[...reasons].map(([code, text]) => (
+            <li key={code}>
+              {/^\d+$/.test(code) && <b>#{code}</b>} {text.replace(/\s*\(error #\d+\)$/, '').replace(/^Error\(Contract, #\d+\)\s*/, '')}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }

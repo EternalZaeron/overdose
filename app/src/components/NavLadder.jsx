@@ -1,5 +1,6 @@
 // The NAV scale: where the fund's price is, and where a loan against it gets liquidated.
-// One horizontal axis in dollars; the zone below the liquidation price is shaded.
+// One horizontal band in dollars, drawn as a heat scale: hot below the liquidation price,
+// cooling to safe above it.
 import { useEffect, useRef, useState } from 'react';
 import { price } from '../lib/format.js';
 
@@ -31,6 +32,7 @@ export default function NavLadder({ marks, danger, caption }) {
   const x = (v) => PAD + ((v - min) / (max - min)) * (W - 2 * PAD);
   const ticks = niceTicks(min, max, narrow ? 4 : 6);
   const dangerX = danger ? x(Number(danger) / 1e7) : null;
+  const frac = (px) => Math.max(0, Math.min(1, (px - PAD) / (W - 2 * PAD)));
 
   // Labels above the axis go in the first row where they don't overlap a neighbour.
   const rowEnds = [];
@@ -47,31 +49,43 @@ export default function NavLadder({ marks, danger, caption }) {
       return { ...m, anchor, row };
     });
   const rows = Math.max(1, rowEnds.length);
-  const axisY = 34 + rows * 18;
+  const axisY = 34 + rows * 22;
   const height = axisY + 70;
 
   return (
     <figure className="ladder" ref={ref}>
       <svg viewBox={`0 0 ${W} ${height}`} width={W} height={height} role="img" aria-label={marks.map((m) => `${m.label} ${price(m.value)}`).join(', ')}>
-        {dangerX !== null && (
-          <g>
-            <rect x={PAD} y={axisY - 10} width={Math.max(0, dangerX - PAD)} height={20} className="ladder-danger" />
-            <text x={PAD} y={axisY + 58} className="ladder-zone">Liquidation zone</text>
-          </g>
-        )}
-        <line x1={PAD} x2={W - PAD} y1={axisY} y2={axisY} className="ladder-axis" />
+        <defs>
+          <linearGradient id="heat" x1={PAD} x2={W - PAD} y1="0" y2="0" gradientUnits="userSpaceOnUse">
+            {dangerX !== null ? (
+              <>
+                <stop offset="0" stopColor="var(--heat)" />
+                <stop offset={frac(dangerX)} stopColor="var(--heat)" stopOpacity="0.85" />
+                <stop offset={Math.min(1, frac(dangerX) + 0.14)} stopColor="var(--violet)" stopOpacity="0.55" />
+                <stop offset="1" stopColor="var(--violet)" stopOpacity="0.85" />
+              </>
+            ) : (
+              <>
+                <stop offset="0" stopColor="var(--violet)" stopOpacity="0.15" />
+                <stop offset="1" stopColor="var(--violet)" stopOpacity="0.7" />
+              </>
+            )}
+          </linearGradient>
+        </defs>
+        <rect x={PAD} y={axisY - 7} width={W - 2 * PAD} height={14} rx={7} fill="url(#heat)" />
+        {dangerX !== null && <text x={PAD} y={axisY + 58} className="ladder-zone">Liquidation zone</text>}
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={x(t)} x2={x(t)} y1={axisY - 4} y2={axisY + 4} className="ladder-tick" />
+            <line x1={x(t)} x2={x(t)} y1={axisY + 11} y2={axisY + 16} className="ladder-tick" />
             <text x={x(t)} y={axisY + 34} textAnchor="middle" className="ladder-tick-label">${t.toFixed(2)}</text>
           </g>
         ))}
         {placed.map((m) => {
-          const ty = 16 + m.row * 18;
+          const ty = 16 + m.row * 22;
           return (
             <g key={m.label} className={`ladder-mark ${m.tone}`}>
               <line x1={m.px} x2={m.px} y1={ty + 6} y2={axisY + 10} />
-              <circle cx={m.px} cy={axisY} r={m.tone === 'nav' ? 6 : 4} />
+              <circle cx={m.px} cy={axisY} r={m.tone === 'nav' ? 8 : 6} />
               <text x={m.px} y={ty} textAnchor={m.anchor}>
                 {m.label} {price(m.value)}
               </text>

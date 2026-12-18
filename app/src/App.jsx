@@ -8,6 +8,7 @@ import Lend from './screens/Lend.jsx';
 import Issuer from './screens/Issuer.jsx';
 import Stress from './screens/Stress.jsx';
 import Faucet from './screens/Faucet.jsx';
+import Logo from './components/Logo.jsx';
 
 const SCREENS = [
   { id: 'borrow', label: 'Borrow', note: 'Post TBILL, borrow tUSD', el: Borrow },
@@ -93,37 +94,33 @@ export default function App() {
 
   const screen = SCREENS.find((s) => s.id === route) ?? SCREENS[0];
   const Screen = screen.el;
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    // Two thresholds so a scroll position near one of them cannot flip the bar back and forth.
+    const on = () => setScrolled((was) => (was ? window.scrollY > 24 : window.scrollY > 64));
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
   const value = { wallet, pool, me, refresh, record, connect, disconnect, hasFreighter };
 
   return (
     <Ctx.Provider value={value}>
       <div className="shell">
-        <aside className="rail">
-          <a className="brand" href="#borrow">
-            <span className="brand-mark" aria-hidden="true" />
-            <span>
-              T-bill lending
-              <small>On Blend v2, Stellar testnet</small>
-            </span>
+        <header className={`bar ${scrolled ? 'floating' : ''}`}>
+          <a className="home" href="#borrow" aria-label="Overdose, borrow">
+            <Logo />
           </a>
           <nav aria-label="Screens">
             {SCREENS.map((s) => (
-              <a key={s.id} href={`#${s.id}`} className={s.id === screen.id ? 'active' : ''} aria-current={s.id === screen.id ? 'page' : undefined}>
+              <a key={s.id} href={`#${s.id}`} className={s.id === screen.id ? 'active' : ''} aria-current={s.id === screen.id ? 'page' : undefined} title={s.note}>
                 {s.label}
-                <small>{s.note}</small>
               </a>
             ))}
           </nav>
-          <div className="rail-foot">
-            <a href={explorer('contract', C.pool)} target="_blank" rel="noreferrer">Pool contract</a>
-            <a href={explorer('contract', C.oracle)} target="_blank" rel="noreferrer">NAV oracle</a>
-            <a href={explorer('contract', C.liquidator)} target="_blank" rel="noreferrer">Liquidator</a>
-          </div>
-        </aside>
+          <WalletBar />
+        </header>
         <main>
-          <header className="top">
-            <WalletBar />
-          </header>
           {pool && !pool.poolAuthorized && <FrozenBanner />}
           {pool && !pool.nav && <StaleBanner />}
           {poolError && !pool && <p className="error">Cannot reach Stellar testnet: {poolError}</p>}
@@ -142,13 +139,22 @@ export default function App() {
             </section>
           )}
         </main>
+        <footer className="foot">
+          <span>Overdose lends against a tokenized T‑bill fund on Blend v2. Stellar testnet.</span>
+          <span className="foot-links">
+            <a href={explorer('contract', C.pool)} target="_blank" rel="noreferrer">Pool contract</a>
+            <a href={explorer('contract', C.oracle)} target="_blank" rel="noreferrer">NAV oracle</a>
+            <a href={explorer('contract', C.liquidator)} target="_blank" rel="noreferrer">Liquidator</a>
+          </span>
+        </footer>
       </div>
     </Ctx.Provider>
   );
 }
 
-function WalletBar() {
-  const { wallet, connect, disconnect, hasFreighter } = useApp();
+/** Freighter or a test key. Used in the top bar and in step 1 of borrowing. */
+export function ConnectButtons({ className = 'wallet' }) {
+  const { connect, hasFreighter } = useApp();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const go = (kind) => async () => {
@@ -162,17 +168,8 @@ function WalletBar() {
       setBusy(false);
     }
   };
-  if (wallet) {
-    return (
-      <div className="wallet">
-        <span className="wallet-kind">{wallet.kind === 'freighter' ? 'Freighter' : 'Test key in this browser'}</span>
-        <a className="mono-ish" href={explorer('account', wallet.address)} target="_blank" rel="noreferrer">{short(wallet.address)}</a>
-        <button type="button" className="quiet" onClick={disconnect}>Disconnect</button>
-      </div>
-    );
-  }
   return (
-    <div className="wallet">
+    <div className={className}>
       {err && <span className="error inline">{err}</span>}
       {hasFreighter === false ? (
         <a className="wallet-install" href="https://www.freighter.app/" target="_blank" rel="noreferrer">Install Freighter</a>
@@ -186,6 +183,20 @@ function WalletBar() {
       </button>
     </div>
   );
+}
+
+function WalletBar() {
+  const { wallet, disconnect } = useApp();
+  if (wallet) {
+    return (
+      <div className="wallet">
+        <span className="wallet-kind">{wallet.kind === 'freighter' ? 'Freighter' : 'Test key'}</span>
+        <a className="mono-ish" href={explorer('account', wallet.address)} target="_blank" rel="noreferrer">{short(wallet.address)}</a>
+        <button type="button" className="quiet" onClick={disconnect}>Disconnect</button>
+      </div>
+    );
+  }
+  return <ConnectButtons />;
 }
 
 function FrozenBanner() {

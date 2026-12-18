@@ -36,12 +36,16 @@ async function loadAsset() {
   return r._embedded?.records?.[0]?.flags ?? null;
 }
 
+// The rest of the trustlines sit behind a button: the count above is the point.
+const HOLDERS_SHOWN = 6;
+
 export default function Issuer() {
   const { pool } = useApp();
   const [contracts, setContracts] = useState(null);
   const [holders, setHolders] = useState(null);
   const [flags, setFlags] = useState(null);
   const [err, setErr] = useState(null);
+  const [allHolders, setAllHolders] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -116,7 +120,7 @@ export default function Issuer() {
               <tr><th>Account</th><th className="r">TBILL</th><th>Status</th></tr>
             </thead>
             <tbody>
-              {holders.map((h) => (
+              {(allHolders ? holders : holders.slice(0, HOLDERS_SHOWN)).map((h) => (
                 <tr key={h.address}>
                   <td>
                     <a href={explorer('account', h.address)} target="_blank" rel="noreferrer">{short(h.address)}</a>
@@ -128,6 +132,11 @@ export default function Issuer() {
               ))}
             </tbody>
           </table>
+        )}
+        {holders && holders.length > HOLDERS_SHOWN && (
+          <button type="button" className="quiet more" onClick={() => setAllHolders((v) => !v)}>
+            {allHolders ? 'Show fewer' : `Show all ${holders.length} accounts`}
+          </button>
         )}
       </section>
 
