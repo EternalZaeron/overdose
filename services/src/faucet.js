@@ -69,11 +69,30 @@ export function recordClaim(state, address, now, ip = null) {
 }
 
 /**
- * Was this address approved by the faucet before and is now not authorized? Then the
- * issuer revoked it, and the faucet must not undo that.
+ * Did the issuer revoke an approval the faucet gave? Only if the faucet approved this
+ * address for this TBILL (a testnet reset brings a new TBILL contract and starts over),
+ * it is not authorized now, and its TBILL trustline was not re-created since the
+ * approval (a new trustline starts unauthorized under AUTH_REQUIRED: that is not a
+ * revocation). `trustlineCreatedAt` is the unix time of the latest trustline_created
+ * effect, or null if unknown.
  */
-export function revokedByIssuer(state, address, authorizedNow) {
-  return !authorizedNow && Boolean(state.approved?.[address]);
+export function revokedByIssuer(state, tbill, address, authorizedNow, trustlineCreatedAt = null) {
+  if (authorizedNow) return false;
+  const approvedAt = state.approved?.[tbill]?.[address];
+  if (!approvedAt) return false;
+  return !(trustlineCreatedAt && trustlineCreatedAt > approvedAt);
+}
+
+/** Older state kept approvals flat ({address: time}); they were all for the current TBILL. */
+export function migrateApproved(state, tbill) {
+  const a = state.approved ?? {};
+  const flat = Object.entries(a).filter(([, v]) => typeof v === 'number');
+  if (flat.length) {
+    const nested = Object.fromEntries(Object.entries(a).filter(([, v]) => typeof v !== 'number'));
+    nested[tbill] = { ...(nested[tbill] ?? {}), ...Object.fromEntries(flat) };
+    state.approved = nested;
+  }
+  return state;
 }
 
 function loadState() {
@@ -102,15 +121,20 @@ async function main() {
   // X-Forwarded-For it sets can be trusted for the per-IP limit.
   const host = process.env.FAUCET_HOST ?? '127.0.0.1';
   const origin = process.env.FAUCET_CORS_ORIGIN ?? '*';
-  let state = loadState();
+  let state = migrateApproved(loadState(), C.tbill);
   let queue = Promise.resolve();
   let waiting = 0;
 
   async function hasTrustlines(address) {
     const acc = await horizon.loadAccount(address).catch(() => null);
     if (!acc) return { exists: false };
+    // AUTH_REQUIRED: SAC set_authorized leaves no Horizon effect, but trustline creation does.
+    const created = await horizon.effects().forAccount(address).order('desc').limit(200).call()
+      .then((r) => r.records.find((e) => e.type === 'trustline_created' && e.asset_code === 'TBILL' && e.asset_issuer === d.accounts.tbillIssuer))
+      .catch(() => null);
+    const tbillCreatedAt = created ? Math.floor(Date.parse(created.created_at) / 1000) : null;
     const has = (code, issuer) => acc.balances.some((b) => b.asset_code === code && b.asset_issuer === issuer);
-    return { exists: true, tbill: has('TBILL', d.accounts.tbillIssuer), tusd: has('TUSD', d.accounts.tusdIssuer) };
+    return { exists: true, tbillCreatedAt, tbill: has('TBILL', d.accounts.tbillIssuer), tusd: has('TUSD', d.accounts.tusdIssuer) };
   }
 
   const balance = async (token, address) => BigInt(await chain.read(d.accounts.admin, token, 'balance', [arg.address(address)]));
@@ -123,7 +147,7 @@ async function main() {
     if (!t.exists) return { status: 400, error: 'This account does not exist on testnet yet. Fund it with Friendbot first.' };
     if (!t.tbill || !t.tusd) return { status: 400, error: 'Add the TBILL and tUSD trustlines from your wallet first.' };
     const authorized = await chain.read(d.accounts.admin, C.tbill, 'authorized', [arg.address(address)]);
-    if (revokedByIssuer(state, address, authorized)) {
+    if (revokedByIssuer(state, C.tbill, address, authorized, t.tbillCreatedAt)) {
       return { status: 403, error: 'The TBILL issuer has revoked this address. The faucet will not approve it again.' };
     }
 
@@ -144,7 +168,7 @@ async function main() {
     };
     await step('authorize', async () => authorized, async () => {
       const r = await chain.send(tbillIssuer, C.tbill, 'set_authorized', [arg.address(address), arg.bool(true)]);
-      state.approved = { ...(state.approved ?? {}), [address]: now };
+      state.approved = { ...(state.approved ?? {}), [C.tbill]: { ...(state.approved?.[C.tbill] ?? {}), [address]: now } };
       return r;
     });
     await step('tbill', async () => (await balance(C.tbill, address)) >= BigInt(p.tbillBefore) + LIMITS.tbill,

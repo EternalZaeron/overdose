@@ -97,6 +97,20 @@ test('cursor beyond the latest ledger (testnet reset) starts over', async () => 
   assert.equal(state.cursor, 100);
 });
 
+test('a filler that keeps the debt is watched (fill_auction data, not topic)', async () => {
+  const filler = Keypair.random().publicKey();
+  const fill = {
+    ledger: 60,
+    topic: [xdr.ScVal.scvSymbol('fill_auction'), nativeToScVal(0, { type: 'u32' }), new Address(users[1]).toScVal()],
+    value: xdr.ScVal.scvVec([new Address(filler).toScVal(), nativeToScVal(100n, { type: 'i128' }), xdr.ScVal.scvMap([])]),
+    pagingToken: toid(60, 0),
+  };
+  const rpc = fakeRpc([fill], 100);
+  const state = { cursor: 0, borrowers: [] };
+  await scanEvents(rpc, POOL, state, 100);
+  assert.deepEqual(new Set(state.borrowers), new Set([users[1], filler]));
+});
+
 test('nothing new: no request', async () => {
   const rpc = fakeRpc([], 100);
   const state = { cursor: 100, borrowers: [] };

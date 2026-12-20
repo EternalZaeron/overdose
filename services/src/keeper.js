@@ -109,6 +109,16 @@ export async function findAuctionPercent(tryPct) {
   return (await at(100)) === 'ok' ? 100 : null;
 }
 
+/** The filler of a Blend `fill_auction` event (data: [filler, percent, auction]), or null. */
+export function fillerOf(ev) {
+  try {
+    const data = scValToNative(ev.value);
+    return Array.isArray(data) && typeof data[0] === 'string' ? data[0] : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Ledger a getEvents paging cursor points at ("<toid>-<index>", toid = ledger << 32 | ...). */
 export function cursorLedger(cursor) {
   return Number(BigInt(String(cursor).split('-')[0]) >> 32n);
@@ -139,6 +149,10 @@ export async function scanEvents(server, pool, state, latest, { lookback = 100_0
       topics: [
         [sym('borrow'), '*', '*'],
         [sym('new_auction'), '*', '*'],
+        // A filler that does not repay in the same transaction takes over the liquidated
+        // debt with the lot as its collateral: it becomes a borrower without a `borrow`.
+        // It is in the event data (filler, percent, auction), not in a topic.
+        [sym('fill_auction'), '*', '*'],
       ],
     },
   ];
@@ -149,6 +163,10 @@ export async function scanEvents(server, pool, state, latest, { lookback = 100_0
     for (const ev of res.events) {
       const who = scValToNative(ev.topic[2]);
       if (typeof who === 'string') users.add(who);
+      if (scValToNative(ev.topic[0]) === 'fill_auction') {
+        const filler = fillerOf(ev);
+        if (filler) users.add(filler);
+      }
     }
     const at = cursorLedger(res.cursor);
     // A full page may stop in the middle of a ledger: count only the ledgers before it.

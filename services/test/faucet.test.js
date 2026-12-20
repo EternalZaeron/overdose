@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { refusal, recordClaim, revokedByIssuer } from '../src/faucet.js';
+import { migrateApproved, refusal, recordClaim, revokedByIssuer } from '../src/faucet.js';
 
 const A = 'GAUTIHJLQCWXIF4CZX2RE2PUX77S2BZ55XP4I4ZDPOQK57FZ34YSOVUP';
 const B = 'GCNIS5HD3AVNJYGQTXK2HLCSDW3RRPNRDO3YKYPBNUXVGREEGLA3AIMR';
@@ -47,8 +47,21 @@ test('faucet: an interrupted claim is resumed, not refused', () => {
 });
 
 test('faucet: never re-approves an address the issuer revoked', () => {
-  const s = { approved: { [A]: T0 } };
-  assert.equal(revokedByIssuer(s, A, false), true);
-  assert.equal(revokedByIssuer(s, A, true), false);
-  assert.equal(revokedByIssuer(s, B, false), false, 'never approved: a first approval');
+  const s = { approved: { TB1: { [A]: T0 } } };
+  assert.equal(revokedByIssuer(s, 'TB1', A, false), true);
+  assert.equal(revokedByIssuer(s, 'TB1', A, false, T0 - 100), true, 'trustline older than the approval');
+  assert.equal(revokedByIssuer(s, 'TB1', A, true), false);
+  assert.equal(revokedByIssuer(s, 'TB1', B, false), false, 'never approved: a first approval');
+});
+
+test('faucet: a testnet reset or a re-created trustline is not a revocation', () => {
+  const s = { approved: { TB1: { [A]: T0 } } };
+  assert.equal(revokedByIssuer(s, 'TB2', A, false), false, 'new TBILL contract after a reset');
+  assert.equal(revokedByIssuer(s, 'TB1', A, false, T0 + 60), false, 'trustline removed and added again');
+});
+
+test('faucet: flat approvals from older state move under the current TBILL', () => {
+  const s = migrateApproved({ approved: { [A]: T0 } }, 'TB1');
+  assert.deepEqual(s.approved, { TB1: { [A]: T0 } });
+  assert.deepEqual(migrateApproved(s, 'TB1').approved, { TB1: { [A]: T0 } });
 });
