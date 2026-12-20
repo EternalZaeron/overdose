@@ -77,11 +77,32 @@ export async function submit(source, sign, ops) {
     tx = rpc.assembleTransaction(tx, sim).build();
   }
   const signed = TransactionBuilder.fromXDR(await sign(tx.toXDR()), PASSPHRASE);
-  const sent = await server.sendTransaction(signed);
+  let sent = await server.sendTransaction(signed);
+  // The RPC is busy: resend the same signed transaction (same hash, so it cannot land twice).
+  for (let i = 0; sent.status === 'TRY_AGAIN_LATER' && i < 5; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    sent = await server.sendTransaction(signed);
+  }
   if (sent.status === 'ERROR') throw new Error(`Testnet rejected the transaction (${sent.errorResult?.result().switch().name ?? 'error'}).`);
-  const res = await server.pollTransaction(sent.hash, { attempts: 40 });
-  if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new Error(`Transaction ${sent.hash.slice(0, 8)}… failed on testnet.`);
+  if (sent.status === 'TRY_AGAIN_LATER') throw new Error('Testnet is busy and did not accept the transaction. Nothing was sent: try again.');
+  const res = await waitFor(signed, sent.hash);
   return { hash: sent.hash, ledger: res.ledger, value: res.returnValue ? scValToNative(res.returnValue) : undefined };
+}
+
+/**
+ * Wait until the transaction lands or its time bound has passed: only then is "not found"
+ * final. Giving up earlier would report a failure for a transaction that still lands.
+ */
+async function waitFor(tx, hash) {
+  const maxTime = Number(tx.timeBounds?.maxTime ?? 0) * 1000;
+  const deadline = (maxTime || Date.now() + 120_000) + 15_000;
+  for (;;) {
+    const res = await server.getTransaction(hash).catch(() => ({ status: 'NOT_FOUND' }));
+    if (res.status === rpc.Api.GetTransactionStatus.SUCCESS) return res;
+    if (res.status === rpc.Api.GetTransactionStatus.FAILED) throw new Error(`Transaction ${hash.slice(0, 8)}… failed on testnet.`);
+    if (Date.now() > deadline) throw new Error(`Transaction ${hash.slice(0, 8)}… did not land before its time limit, so it will not land. Nothing changed: try again.`);
+    await new Promise((r) => setTimeout(r, 1500));
+  }
 }
 
 export const trustOps = (assets) => assets.map((asset) => Operation.changeTrust({ asset }));

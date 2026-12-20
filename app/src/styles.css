@@ -338,3 +338,7 @@ ul.plain b { color: var(--text); font-weight: 500; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+.crash { max-width: 40rem; margin: 20vh auto; padding: 0 24px; }
+.crash h1 { font-size: 32px; margin: 0 0 12px; }
+.crash p { color: var(--ash); margin: 0 0 24px; }

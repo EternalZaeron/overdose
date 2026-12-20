@@ -88,6 +88,9 @@ function caption(p) {
   if (!p?.liquidationNav) {
     return `The fund's NAV is published by the issuer's oracle, at most 0.1% higher and 1% lower per update, at most every 12 hours. Borrow to see your liquidation price.`;
   }
+  if (p.nav == null) {
+    return `The NAV price is stale, so the pool has paused new loans. Your loan is liquidated if the NAV falls below ${price(p.liquidationNav)}.`;
+  }
   const drop = Number(((p.nav - p.liquidationNav) * 10000n) / p.nav) / 100;
   return drop > 0
     ? `Your loan is safe while the NAV stays above ${price(p.liquidationNav)}, a ${drop.toFixed(2)}% fall from today. Below that, the issuer-approved liquidator repays your debt from your TBILL.`
