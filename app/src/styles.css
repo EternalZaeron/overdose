@@ -420,7 +420,8 @@ ul.plain b { color: var(--text); font-weight: 500; }
 .hero-copy .quick-head { flex-direction: column; align-items: flex-start; gap: 12px; }
 .hero-copy .quick-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .hero-copy .quick-head button { order: -1; }
-.hero-copy .quick-head p { max-width: 46ch; }
+/* The button says what it does and how long; the explainer line under it only crowded the ribbon. */
+.hero-copy .quick-head p { display: none; }
 .quick-go { display: inline-flex; align-items: center; gap: 18px; padding: 15px 22px; font-size: var(--t-body); }
 .quick-go .quick-meta { font-size: var(--t-label); font-weight: 400; opacity: 0.62; }
 /* The borrow hero's background: two ribbons of light in the brand colours, one rising
