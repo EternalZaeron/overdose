@@ -1,0 +1,6 @@
+# Pinned so a build anywhere gives the same wasm, byte for byte, as the contracts on testnet
+# (scripts/verify-deployed.sh checks that in CI).
+[toolchain]
+channel = "1.93.1"
+targets = ["wasm32v1-none"]
+profile = "minimal"

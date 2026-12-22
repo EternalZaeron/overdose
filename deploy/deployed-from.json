@@ -1,0 +1,6 @@
+{
+  "_note": "Which commit each deployed contract was built from. HEAD means the current code. The desk on testnet predates the exact 256-bit quote (f6fd006); that fix changes nothing below 1.7e13 TBILL, so the desk was not redeployed (see README, Security testing).",
+  "oracle": { "package": "nav-oracle", "wasm": "nav_oracle.wasm", "commit": "HEAD" },
+  "desk": { "package": "redemption-desk", "wasm": "redemption_desk.wasm", "commit": "b78ee7c" },
+  "liquidator": { "package": "liquidator", "wasm": "liquidator.wasm", "commit": "HEAD" }
+}
