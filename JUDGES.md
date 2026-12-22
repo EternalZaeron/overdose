@@ -7,6 +7,8 @@ approved. We reproduced on testnet an outsider repaying a loan and ending up wit
 it can never withdraw**. Our issuer‑approved liquidator clears the same kind of position in
 one transaction, and on testnet it did so at **+107.25 tUSD profit with no bad debt**.
 
+Videos: [demo, 2 min](https://youtu.be/GuvhUxZBxXc) · [technical walkthrough, 3 min](https://youtu.be/sP6B-XkoBHY).
+
 This page is the short way through. Every claim links to a transaction, a test or a line of
 code. Where something is weak or mocked, it says so.
 

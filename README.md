@@ -6,7 +6,7 @@ On testnet, an outsider who liquidated a loan against a permissioned fund paid o
 and was left with **750 TBILL it can never withdraw**. Our issuer‑approved liquidator cleared
 the same kind of position in one transaction: **+107.25 tUSD profit, no bad debt**.
 
-[Live app on testnet: overdose.pw](https://overdose.pw) · [For judges: check it in 5 minutes](JUDGES.md) · [Recorded end-to-end run](deploy/e2e-run.md) · [Contracts](#deployed-on-testnet)
+[Live app on testnet: overdose.pw](https://overdose.pw) · [Demo video](https://youtu.be/GuvhUxZBxXc) · [Technical walkthrough](https://youtu.be/sP6B-XkoBHY) · [For judges: check it in 5 minutes](JUDGES.md) · [Recorded end-to-end run](deploy/e2e-run.md) · [Contracts](#deployed-on-testnet)
 
 ![Overdose borrower screen](docs/borrow.png)
 
