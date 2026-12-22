@@ -40,7 +40,8 @@ code. Where something is weak or mocked, it says so.
    # {"price":"10004931","timestamp":...}  <- 7 decimals, timestamp within the last 24 h
    ```
 4. **Run the tests (1 min to start).** `cargo test` (101 contract tests, against Blend's
-   real pool wasm) and `cd services && npm ci && npm test` (34 tests).
+   real pool wasm) and `cd services && npm ci && npm test` (34 tests). The same runs in
+   [CI](https://github.com/EternalZaeron/overdose/actions/workflows/ci.yml) on every push.
 
 ## Claims and evidence
 
@@ -56,6 +57,7 @@ code. Where something is weak or mocked, it says so.
 | A stolen publisher key moves the NAV by at most +0.2% / −2% a day | [`nav-oracle/src/test.rs`](contracts/nav-oracle/src/test.rs) `walk_speed_is_bounded`; caps validated at [`nav-oracle/src/lib.rs:401-407`](contracts/nav-oracle/src/lib.rs#L401-L407) |
 | An issuer freeze of the pool stops borrowing, and repaying still works | Freeze [`b559b586…`](https://stellar.expert/explorer/testnet/tx/b559b5864fb7e566879f769a24c0def2909e152c499c1e257a96fee1b7682be1) → keeper ices the pool [`24ba4373…`](https://stellar.expert/explorer/testnet/tx/24ba43734205572c6b6c08c619aef77bd6c78f7542e904bb97fe65fb6c5fc570) → repay while frozen [`bd934a98…`](https://stellar.expert/explorer/testnet/tx/bd934a98833d7dd98623092f6431dcdb83474e60d2da6951635a4a6561dcb1d0) |
 | A near‑empty Blend reserve cannot be inflated by a donation | [`liquidator/src/test/blend_dust.rs`](contracts/liquidator/src/test/blend_dust.rs) |
+| The contracts on testnet are the code in this repository | `scripts/verify-deployed.sh` builds each one and compares its SHA-256 with the wasm at its testnet address; CI runs it on every push and daily ([hashes in the README](README.md#deployed-on-testnet)) |
 | The pool is Blend's audited code, not a fork | Created by Blend's official v2 testnet factory; the deploy script checks its code hash against the tested build ([`deploy/testnet.json`](deploy/testnet.json), `poolWasmSha256`) |
 
 ## Self‑assessment against the criteria

@@ -1,5 +1,7 @@
 # Overdose
 
+[![ci](https://github.com/EternalZaeron/overdose/actions/workflows/ci.yml/badge.svg)](https://github.com/EternalZaeron/overdose/actions/workflows/ci.yml)
+
 **Borrow dollars against a tokenized T‑bill fund on Stellar, inside the issuer's rules.**
 
 On testnet, an outsider who liquidated a loan against a permissioned fund paid off the debt
@@ -95,6 +97,22 @@ every key lives in `~/.config/stellar`.
 All addresses are in [`deploy/testnet.json`](deploy/testnet.json). The pool was created by
 Blend's official v2 testnet factory; the deploy script checks that its code hash equals the
 Blend build our integration tests run against (`contracts/liquidator/testdata/blend`).
+
+**The three contracts running on testnet are this repository's code, byte for byte.**
+[`scripts/verify-deployed.sh`](scripts/verify-deployed.sh) builds each one from the commit
+it was deployed from ([`deploy/deployed-from.json`](deploy/deployed-from.json)), fetches the
+wasm at its address and compares SHA-256. [CI](.github/workflows/ci.yml) runs it on every
+push and once a day, next to the contract tests, the service tests and the app build.
+
+| Contract | Built from | SHA-256 of the wasm on testnet |
+|---|---|---|
+| NAV oracle | current code | `da92f2a2fb6356a077650ef5729aec85f958e9e746aa7e065a1ad2dfafd16c73` |
+| Liquidator | current code | `e3cd8d44b5de7bc714e10488e3e1c8b63a6f3a053e7b2e25d0af1d90f1f7c138` |
+| Redemption desk | `b78ee7c`, before the exact 256-bit quote ([why it was not redeployed](#security-testing)) | `8cb195af9de57834e61573298773ed05979ad5500f6f6a282f33bbf49eacd696` |
+
+The compiler is pinned in `rust-toolchain.toml`. Build on Apple silicon to get the same
+bytes: Cargo folds the host platform into each crate's hash, and that hash decides the
+order of functions in the wasm.
 
 A few transactions from the [last end-to-end run](deploy/e2e-run.md), which used the keeper
 running on our server:
