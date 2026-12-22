@@ -26,9 +26,12 @@ for name in $(jq -r 'keys[] | select(startswith("_") | not)' deploy/deployed-fro
   else
     git worktree remove --force "$TMP/src" >/dev/null 2>&1 || true
     git worktree add -q "$TMP/src" "$commit"
+    cp rust-toolchain.toml "$TMP/src/" # the same pinned compiler, also for commits made before it was pinned
     dir="$TMP/src"
   fi
-  (cd "$dir" && stellar contract build --package "$pkg" >/dev/null 2>&1)
+  if ! (cd "$dir" && stellar contract build --package "$pkg" >"$TMP/build.log" 2>&1); then
+    cat "$TMP/build.log" >&2; echo "$name: build failed" >&2; exit 1
+  fi
   built=$(sha "$dir/target/wasm32v1-none/release/$wasm")
 
   stellar contract fetch --id "$id" --rpc-url "$RPC" --network-passphrase "$PASSPHRASE" -o "$TMP/$name.wasm" >/dev/null
