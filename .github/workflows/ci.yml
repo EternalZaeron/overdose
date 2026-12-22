@@ -57,7 +57,9 @@ jobs:
 
   deployed:
     name: Testnet contracts match this code
-    runs-on: ubuntu-latest
+    # The deployed wasm was built on Apple silicon. Cargo folds the host into each crate's hash,
+    # and that hash decides the order of functions in the wasm, so the check builds on the same host.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,7 +69,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: stellar-cli 30.0.1
         run: |
-          curl -sSL https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz | sudo tar xz -C /usr/local/bin stellar
+          curl -sSL https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-aarch64-apple-darwin.tar.gz | sudo tar xz -C /usr/local/bin stellar
           stellar --version
       - name: Build, fetch from testnet, compare SHA-256
         run: scripts/verify-deployed.sh

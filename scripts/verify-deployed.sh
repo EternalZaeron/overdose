@@ -3,7 +3,8 @@
 #
 # For each contract in deploy/deployed-from.json: build it from the commit it was deployed
 # from, fetch the wasm that runs at its address in deploy/testnet.json, and compare the two
-# SHA-256 hashes. Needs git, jq, the Rust toolchain in rust-toolchain.toml and stellar-cli 30.
+# SHA-256 hashes. Needs git, jq, the Rust toolchain in rust-toolchain.toml and stellar-cli 30,
+# on Apple silicon: the host goes into the build, see .github/workflows/ci.yml.
 # Read-only: it signs nothing and needs no key.
 set -euo pipefail
 cd "$(dirname "$0")/.."
