@@ -40,7 +40,7 @@ code. Where something is weak or mocked, it says so.
    # {"price":"10004931","timestamp":...}  <- 7 decimals, timestamp within the last 24 h
    ```
 4. **Run the tests (1 min to start).** `cargo test` (101 contract tests, against Blend's
-   real pool wasm) and `cd services && npm ci && npm test` (33 tests).
+   real pool wasm) and `cd services && npm ci && npm test` (34 tests).
 
 ## Claims and evidence
 
@@ -82,7 +82,7 @@ holder is one it approved, and a freeze stops the pool.
 *Open:* an issuer still has to approve a pool, and lenders earn about the fund's yield, so
 the lenders are dollar holders who cannot hold the fund themselves.
 
-**Code quality (20).** 101 contract tests and 33 service tests. Differential fuzzing of the
+**Code quality (20).** 101 contract tests and 34 service tests. Differential fuzzing of the
 liquidator against Blend's real wasm and of the desk against exact big‑integer maths. A
 replay of real mainnet auctions. Every security result is classified as theft, revert or
 griefing, never mixed ([README, security testing](README.md#security-testing)). One bug was
