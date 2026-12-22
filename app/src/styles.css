@@ -384,9 +384,6 @@ ul.plain b { color: var(--text); font-weight: 500; }
   .quick-head { flex-direction: column; align-items: flex-start; }
 }
 
-/* The demo box sits where the hero's mark would be: drop the mark on that screen. */
-.hero.has-quick { min-height: 0; }
-.hero.has-quick::before { content: none; }
 @media (max-width: 1200px) {
   .quick-head { flex-direction: column; align-items: flex-start; }
   .live { grid-template-columns: 1fr; }
