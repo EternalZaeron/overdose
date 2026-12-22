@@ -391,26 +391,27 @@ ul.plain b { color: var(--text); font-weight: 500; }
 
 /* ---- First block (preview) ---- */
 /* The block stands off the page: a hairline edge and a faint grain over the black. */
-.hero.has-quick { box-shadow: inset 0 0 0 1px #1f1f25; align-items: stretch; }
+.hero.has-quick { min-height: 0; padding: 64px 52px 44px; align-items: stretch; }
 .hero.has-quick::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0.035; mix-blend-mode: screen;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .hero.has-quick .hero-copy { display: flex; flex-direction: column; }
 .hero.has-quick .card { align-self: start; }
 
 /* Live marker above the headline */
-.live-badge { display: inline-flex; align-items: center; gap: 10px; align-self: flex-start; margin: 0 0 28px; padding: 7px 14px 7px 12px; border-radius: 999px; background: rgb(255 255 255 / 0.06); box-shadow: inset 0 0 0 1px var(--line); color: #c6c8cf; font-size: var(--t-label); text-decoration: none; }
+.live-badge { display: inline-flex; align-items: center; gap: 10px; align-self: flex-start; margin: 0 0 28px; padding: 7px 14px 7px 12px; border-radius: 999px; background: rgb(255 255 255 / 0.07); color: #c6c8cf; font-size: var(--t-label); text-decoration: none; }
 .live-badge:hover { color: var(--text); background: rgb(255 255 255 / 0.09); }
 .live-badge .live-dot { margin: 0; grid-row: auto; }
 .live-badge.up .live-dot { background: #4ad97f; box-shadow: 0 0 0 3px rgb(74 217 127 / 0.15); }
 .live-badge.down .live-dot { background: var(--heat); }
 
 /* What the testnet run proved: sits at the bottom of the copy, on the mark */
-.proof { margin-top: auto; padding-top: 40px; }
-.proof-title { align-self: flex-start; font-size: var(--t-label); color: #c6c8cf; margin: 0 0 8px; padding: 3px 10px; border-radius: 999px; background: rgb(5 5 6 / 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.proof { margin-top: auto; padding-top: 44px; }
+.proof { display: flex; flex-direction: column; }
+.proof-title { align-self: flex-start; font-size: var(--t-label); color: #c6c8cf; margin: 0 0 8px; padding: 4px 11px; border-radius: 999px; background: rgb(22 22 26 / 0.82); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .proof { display: flex; flex-direction: column; }
 .proof ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.proof a { display: inline-block; padding: 8px 14px; border-radius: 999px; background: rgb(5 5 6 / 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: inset 0 0 0 1px var(--line); color: #c6c8cf; font-size: var(--t-small); text-decoration: none; }
-.proof a:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--ash-2); }
+.proof a { display: inline-block; padding: 8px 14px; border-radius: 999px; background: rgb(22 22 26 / 0.82); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #c6c8cf; font-size: var(--t-small); text-decoration: none; }
+.proof a:hover { color: var(--text); background: rgb(40 40 46 / 0.9); }
 .proof b { color: var(--text); font-weight: 600; }
 
 /* The demo sits in the copy, under the lead: one light button, what it costs in time,
@@ -428,7 +429,7 @@ ul.plain b { color: var(--text); font-weight: 500; }
 .hero.has-quick::before { content: none; }
 .hero-ribbon { position: absolute; z-index: -1; aspect-ratio: 1; background: url('/wave.svg?v=4') no-repeat center / contain; pointer-events: none; }
 .hero-ribbon.top { top: -4%; right: 0; width: 64%; }
-.hero-ribbon.bottom { bottom: -30%; left: -6%; width: 52%; transform: rotate(180deg); }
+.hero-ribbon.bottom { bottom: 0; left: 0; width: 54%; aspect-ratio: 900 / 380; background-image: url('/wave-corner.svg?v=1'); transform: translateY(44%); }
 @media (max-width: 1020px) {
   .hero-ribbon { display: none; }
   .proof { padding-top: 28px; }
