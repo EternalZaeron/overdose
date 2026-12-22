@@ -3,6 +3,7 @@ import { ConnectButtons, useApp } from '../App.jsx';
 import { ALL, C, REQ, arg, submit } from '../lib/chain.js';
 import { position } from '../lib/blend.js';
 import { amount, parseAmount, price } from '../lib/format.js';
+import { explorer } from '../lib/chain.js';
 import NavLadder from '../components/NavLadder.jsx';
 import QuickStart from '../components/QuickStart.jsx';
 import Live from '../components/Live.jsx';
@@ -17,19 +18,21 @@ export default function Borrow() {
   return (
     <div className="screen">
       <section className="hero has-quick">
+        <span className="hero-ribbon top" aria-hidden="true" />
+        <span className="hero-ribbon bottom" aria-hidden="true" />
         <div className="hero-copy">
-          <p className="kicker">Lending pool on Blend v2, Stellar testnet</p>
+          <LiveBadge nav={pool?.nav} />
           <h1>Borrow dollars against a T‑bill fund.</h1>
           <p className="lead">
-            Deposit TBILL, borrow tUSD against up to 90% of its net asset value, and keep earning
-            the fund's yield. The issuer decides who may hold TBILL, so the first check is whether
-            your account is on its list.
+            Keep the fund and borrow against it. Everyone who can end up holding it, the
+            liquidator included, is someone the issuer approved.
           </p>
           <QuickStart />
+          <Proof />
         </div>
         <div className="card" aria-label="Borrow">
           <h2>Borrow</h2>
-          <p className="card-sub">Four steps, each one a transaction you sign.</p>
+          <p className="card-sub">Or step by step: four transactions, each one you sign.</p>
           <div className="steps">
             <Step n={1} title="Connect a wallet" done={Boolean(wallet)}>
               {!wallet && (
@@ -86,6 +89,37 @@ export default function Borrow() {
           />
         )}
       </section>
+    </div>
+  );
+}
+
+const TX = {
+  stuck: 'c3489abb19ce7af7fc9ee1d440f8304a7a30d453705daf88c68473926ac99931',
+  liquidated: '34688292bbf31144b4273bb85d6364aa42bdb596cd3ea4769e02257b32b24ec9',
+};
+
+/** Live marker above the headline: the NAV on chain and how fresh it is. */
+function LiveBadge({ nav }) {
+  const ageH = nav ? (Date.now() / 1000 - Number(nav.timestamp)) / 3600 : null;
+  const age = ageH === null ? null : ageH < 1 ? `${Math.max(1, Math.round(ageH * 60))} min` : `${ageH.toFixed(1)} h`;
+  return (
+    <a className={`live-badge ${nav === undefined ? '' : nav ? 'up' : 'down'}`} href="#stress">
+      <span className="live-dot" aria-hidden="true" />
+      {nav === undefined ? 'Stellar testnet' : nav ? `Live on Stellar testnet, NAV signed ${age} ago` : 'Stellar testnet: the NAV is stale, new loans are paused'}
+    </a>
+  );
+}
+
+/** What the testnet run proved, each figure linked to its transaction or its tests. */
+function Proof() {
+  return (
+    <div className="proof">
+      <p className="proof-title">Proven on testnet</p>
+      <ul>
+        <li><a href={explorer('tx', TX.stuck)} target="_blank" rel="noreferrer"><b>750 TBILL</b> stuck without approval</a></li>
+        <li><a href={explorer('tx', TX.liquidated)} target="_blank" rel="noreferrer"><b>+107.25 tUSD</b> with ours</a></li>
+        <li><a href="https://github.com/EternalZaeron/overdose#security-testing" target="_blank" rel="noreferrer"><b>101</b> contract tests</a></li>
+      </ul>
     </div>
   );
 }

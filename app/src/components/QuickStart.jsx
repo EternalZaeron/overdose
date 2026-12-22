@@ -104,13 +104,13 @@ export default function QuickStart() {
         <div>
           <h2>Try it in a minute</h2>
           <p>
-            One click runs the borrower path on testnet with{' '}
-            {wallet?.kind === 'freighter' ? 'your Freighter account' : 'a throwaway test key'}: a loan against
-            the fund in four real transactions, each linked as it lands.
+            {wallet?.kind === 'freighter' ? 'Your Freighter account' : 'A throwaway test key'} borrows
+            against the fund on testnet. Each transaction is linked as it lands.
           </p>
         </div>
-        <button type="button" onClick={run} disabled={current !== null}>
-          {current ? 'Running…' : fresh ? 'Run again with a new key' : finished ? 'Run it again' : 'Run the demo'}
+        <button type="button" className="quick-go" onClick={run} disabled={current !== null}>
+          <span>{current ? 'Running…' : fresh ? 'Run again with a new key' : finished ? 'Run it again' : 'Run the demo'}</span>
+          <span className="quick-meta">4 transactions, ~40 s</span>
         </button>
       </div>
       {(current || error || Object.keys(done).length > 0) && (
