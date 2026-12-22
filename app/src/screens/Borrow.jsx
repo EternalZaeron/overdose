@@ -16,7 +16,7 @@ export default function Borrow() {
 
   return (
     <div className="screen">
-      <section className="hero">
+      <section className="hero has-quick">
         <div className="hero-copy">
           <p className="kicker">Lending pool on Blend v2, Stellar testnet</p>
           <h1>Borrow dollars against a T‑bill fund.</h1>

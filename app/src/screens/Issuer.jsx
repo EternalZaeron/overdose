@@ -149,7 +149,7 @@ export default function Issuer() {
         <ul className="plain">
           <li><b>TBILL stops moving.</b> The token itself refuses deposits into the pool and withdrawals from it. Loans and collateral stay where they are, and borrowers can still repay tUSD.</li>
           <li><b>Liquidations wait.</b> The collateral cannot leave the pool, so our liquidator reverts rather than buy TBILL it cannot redeem, and the keeper retries after the freeze lifts.</li>
-          <li><b>Blend does not see the freeze.</b> New tUSD loans against the frozen collateral still go through on-chain, as the run below shows. This app blocks borrowing while the pool is frozen; closing the gap on-chain means the pool admin putting the pool on ice when a freeze is detected.</li>
+          <li><b>Borrowing stops.</b> Blend does not see the freeze by itself, so the keeper on our server watches for it and puts the pool on ice: no new loans against collateral that cannot be liquidated, while repaying still works. When the issuer lifts the freeze the keeper reactivates the pool. The run below shows both.</li>
         </ul>
         {freeze.length > 0 && (
           <>

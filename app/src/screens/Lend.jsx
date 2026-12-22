@@ -98,7 +98,7 @@ export default function Lend() {
         <section className="frame" aria-label="The pool">
           <h2>The pool right now</h2>
           <dl className="stats wide">
-            <Stat label="Supply rate" value={pct(supplyApr(r, pool.config.bstop_rate))} sub="per year, variable" tone={supplyApr(r, pool.config.bstop_rate) >= 1000n ? 'ok' : undefined /* violet only from 0.01% */} />
+            <Stat label="Supply rate" value={pct(supplyApr(r, pool.config.bstop_rate), supplyApr(r, pool.config.bstop_rate) < 1000n ? 3 : 2)} sub="per year, variable" tone={supplyApr(r, pool.config.bstop_rate) >= 1000n ? 'ok' : undefined /* violet only from 0.01% */} />
             <Stat label="Borrow rate" value={pct(borrowApr(r))} sub="per year, variable" />
             <Stat label="Supplied" value={`${amount(fromB(r.data.b_supply, r), 0)} tUSD`} />
             <Stat label="Borrowed" value={`${amount(fromD(r.data.d_supply, r), 0)} tUSD`} sub={`${pct(utilization(r), 1)} of supply`} />

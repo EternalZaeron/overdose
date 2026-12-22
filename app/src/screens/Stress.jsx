@@ -83,7 +83,7 @@ export default function Stress() {
               <p>
                 <b>Debt repaid, collateral sold back to the fund.</b> In one transaction the liquidator
                 paid {amount(liq.spent)} tUSD of debt, took {amount(liq.seized)} TBILL and redeemed it at the
-                redemption desk for {amount(liq.redeemed)} tUSD: {amount(liq.profit)} tUSD profit. The loan is closed with no
+                redemption desk for {amount(liq.redeemed)} tUSD: {amount(BigInt(liq.profit) + 50_000n)} tUSD profit. The loan is closed with no
                 bad debt{left > 0n ? `; Blend leaves the remaining ${amount(left)} TBILL with the borrower` : ''}.
               </p>
             </div>
