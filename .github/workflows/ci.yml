@@ -71,3 +71,9 @@ jobs:
           stellar --version
       - name: Build, fetch from testnet, compare SHA-256
         run: scripts/verify-deployed.sh
+      - name: Keep the built wasm if they differ
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: built-wasm
+          path: target/wasm32v1-none/release/*.wasm
