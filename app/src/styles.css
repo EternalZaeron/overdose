@@ -430,7 +430,7 @@ ul.plain b { color: var(--text); font-weight: 500; }
 .hero.has-quick::before { content: none; }
 .hero-ribbon { position: absolute; z-index: -1; aspect-ratio: 1; background: url('/wave.svg?v=4') no-repeat center / contain; pointer-events: none; }
 .hero-ribbon.top { top: -4%; right: 0; width: 64%; }
-.hero-ribbon.bottom { bottom: 0; left: 0; width: 54%; aspect-ratio: 900 / 380; background-image: url('/wave-corner.svg?v=1'); transform: translateY(44%); }
+.hero-ribbon.bottom { bottom: 0; left: 0; width: 54%; aspect-ratio: 900 / 540; background-image: url('/wave-corner.svg?v=2'); transform: translateY(31%); }
 @media (max-width: 1020px) {
   .hero-ribbon { display: none; }
   .proof { padding-top: 28px; }
