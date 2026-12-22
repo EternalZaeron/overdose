@@ -342,3 +342,44 @@ ul.plain b { color: var(--text); font-weight: 500; }
 .crash { max-width: 40rem; margin: 20vh auto; padding: 0 24px; }
 .crash h1 { font-size: 32px; margin: 0 0 12px; }
 .crash p { color: var(--ash); margin: 0 0 24px; }
+
+/* Try it in a minute: the borrower path in one click, inside the hero. */
+.quick { margin-top: 36px; max-width: 520px; padding: 22px 24px; border-radius: 18px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+.quick-head { display: flex; gap: 20px; align-items: center; justify-content: space-between; }
+.quick-head h2 { font-size: var(--t-sub); margin-bottom: 4px; }
+.quick-head p { margin: 0; color: var(--ash); font-size: var(--t-small); line-height: 1.45; }
+.quick-head button { flex: none; }
+.quick-steps { list-style: none; margin: 18px 0 0; padding: 0; font-size: var(--t-small); }
+.quick-steps li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0 8px 22px; border-top: 1px solid var(--line); position: relative; color: var(--ash-2); }
+.quick-steps li::before { content: ''; position: absolute; left: 2px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--ash-2); }
+.quick-steps li.done { color: var(--text); }
+.quick-steps li.done::before { background: var(--light); box-shadow: none; }
+.quick-steps li.now { color: var(--text); }
+.quick-steps li.now::before { background: var(--violet); box-shadow: none; animation: pulse 1.2s ease-in-out infinite; }
+.quick-steps li.failed { color: #ffd0ca; }
+.quick-steps li.failed::before { background: var(--heat); box-shadow: none; }
+.quick-out { display: flex; gap: 10px; white-space: nowrap; }
+.quick-next { margin: 14px 0 0; font-size: var(--t-small); }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .quick-steps li.now::before { animation: none; } }
+
+/* Running now: what keeps the pool alive, from chain and from the services' heartbeats. */
+.live { margin: 20px 0; padding: 22px 28px; border-radius: 22px; background: var(--panel); display: grid; grid-template-columns: auto 1fr; gap: 12px 40px; align-items: center; }
+.live-title { font-size: var(--t-body); margin: 0; }
+.live ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 28px; }
+.live li { display: grid; grid-template-columns: 10px 1fr; column-gap: 10px; font-size: var(--t-small); line-height: 1.4; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; grid-row: span 3; background: var(--ash-2); }
+.live li.up .live-dot { background: #4ad97f; box-shadow: 0 0 0 3px rgb(74 217 127 / 0.15); }
+.live li.down .live-dot { background: var(--heat); }
+.live-name { font-weight: 500; }
+.live-name a { color: inherit; text-decoration-color: var(--ash-2); text-underline-offset: 3px; }
+.live-text { color: #c6c8cf; }
+.live-note { color: var(--ash-2); font-size: var(--t-label); }
+@media (max-width: 980px) {
+  .live { grid-template-columns: 1fr; }
+  .live ul { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 560px) {
+  .live ul { grid-template-columns: 1fr; }
+  .quick-head { flex-direction: column; align-items: flex-start; }
+}

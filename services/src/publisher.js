@@ -11,6 +11,7 @@
 //   with `admin_set_nav`. Failing closed is deliberate.
 import { pathToFileURL } from 'node:url';
 import { Chain, arg, keypair, loadDeployment, log, sleep } from './chain.js';
+import { beat } from './health.js';
 import { accrualTarget } from './nav-source.js';
 import { alert } from './alert.js';
 import { CONTRACT_TTL_THRESHOLD, TTL_MARGIN, ensureTtl, footprintOf, networkIo } from './ttl.js';
@@ -51,6 +52,7 @@ async function main() {
   log('publisher.start', { publisher: me, oracle, tbill, heartbeatAfter, apyBps });
 
   let lastHalt = 0;
+  let lastHash = null;
   let errors = 0;
   for (;;) {
     try {
@@ -61,6 +63,7 @@ async function main() {
       const target = accrualTarget({ last, now, apyBps });
       const step = decide({ now, last, feed, target, heartbeatAfter });
       log('publisher.tick', { action: step.action, reason: step.reason, nav: last.price, age: now - Number(last.timestamp) });
+      beat('publisher', { action: step.action, nav: String(step.action === 'publish' ? step.nav : last.price), lastHash });
       if (step.action === 'publish') {
         const args = [arg.address(tbill), arg.i128(step.nav)];
         // Extend the oracle's entries first, in steps under the fee cap, so `set_nav` does
@@ -72,6 +75,7 @@ async function main() {
         }
         const r = await chain.send(kp, oracle, 'set_nav', args);
         log('publisher.published', { nav: step.nav, reason: step.reason, hash: r.hash });
+        lastHash = r.hash;
       } else if (step.action === 'halt' && now - lastHalt > 3600) {
         lastHalt = now;
         log('publisher.HALT', { last: last.price, target: step.nav, reason: step.reason });

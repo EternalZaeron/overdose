@@ -46,9 +46,10 @@ Everything is deployed and exercised on Stellar testnet, against Blend's officia
 
 ## How to run
 
-The fastest way is the live app: **[overdose.pw](https://overdose.pw)**. Open "Get test
-funds", connect Freighter (Testnet) or click "Use a test key", and the faucet approves your
-address and sends 1,000 TBILL and 2,000 tUSD. Then borrow on the first screen.
+The fastest way is the live app: **[overdose.pw](https://overdose.pw)**. Press **Run the
+demo**: with a throwaway test key (or Freighter on Testnet) it has the faucet approve your
+address as the issuer would, deposits 1,000 TBILL and borrows 500 tUSD, four real
+transactions in about 40 seconds. "Get test funds" does the faucet step on its own.
 
 To run the app yourself, against the same deployed contracts (Node 22.12+, see `.nvmrc`):
 

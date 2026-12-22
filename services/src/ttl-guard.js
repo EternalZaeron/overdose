@@ -12,6 +12,7 @@
 import { pathToFileURL } from 'node:url';
 import { Keypair, Operation, TransactionBuilder, BASE_FEE, Horizon } from '@stellar/stellar-sdk';
 import { Chain, arg, getAccount, keypair, loadDeployment, log, sleep } from './chain.js';
+import { beat } from './health.js';
 import { alert } from './alert.js';
 import { CONTRACT_TTL_THRESHOLD, DAY_LEDGERS, ensureTtl, footprintOf, networkIo } from './ttl.js';
 
@@ -111,7 +112,9 @@ async function main() {
         count += done.length;
         fee += done.reduce((a, x) => a + x.fee, 0n);
       }
-      log('ttl.pass', { entries: [...groups.values()].reduce((a, k) => a + k.length, 0), extensions: count, feeXlm: Number(fee) / 1e7 });
+      const entries = [...groups.values()].reduce((a, k) => a + k.length, 0);
+      log('ttl.pass', { entries, extensions: count, feeXlm: Number(fee) / 1e7 });
+      beat('ttl', { entries, extensions: count });
       failures = 0;
     } catch (err) {
       failures += 1;

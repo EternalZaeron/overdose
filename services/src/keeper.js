@@ -23,6 +23,7 @@ import { pathToFileURL } from 'node:url';
 import { scValToNative } from '@stellar/stellar-sdk';
 import { throttled } from './alert.js';
 import { Chain, REPO, arg, keypair, loadDeployment, log, sleep, sym } from './chain.js';
+import { beat } from './health.js';
 
 /** Liquidator contract error codes (contracts/liquidator). */
 export const LIQ_ERRORS = {
@@ -342,6 +343,7 @@ async function main() {
     }
     state.borrowers = keep;
     saveState(state);
+    beat('keeper', { ledger, borrowers: keep.length });
   }
 }
 

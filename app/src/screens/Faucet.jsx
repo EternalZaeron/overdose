@@ -2,13 +2,10 @@ import { useEffect, useState } from 'react';
 import { ConnectButtons, useApp } from '../App.jsx';
 import { TBILL, TUSD, submit, trustOps } from '../lib/chain.js';
 import { friendbot } from '../lib/wallet.js';
+import { FAUCET, FAUCET_HOST, claimTestFunds } from '../lib/faucet.js';
 import { amount } from '../lib/format.js';
 import { Result, TxLink, useAction } from '../components/ui.jsx';
 
-// The faucet service (services/src/faucet.js). Empty: same origin, i.e. the dev server's
-// /api proxy or a reverse proxy in front of the built app.
-const FAUCET = (import.meta.env.VITE_FAUCET_URL ?? '').replace(/\/$/, '');
-const FAUCET_HOST = FAUCET ? new URL(FAUCET).host : null;
 
 export default function Faucet() {
   const { wallet, me, refresh, record } = useApp();
@@ -54,17 +51,13 @@ export default function Faucet() {
   });
 
   const ask = () => runClaim(async () => {
-    let r;
+    let body;
     try {
-      r = await fetch(`${FAUCET}/api/faucet`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: wallet.address }),
-      });
-    } catch {
-      setOffline(true);
-      throw new Error('The faucet did not answer. Nothing was sent; try again in a minute.');
+      body = await claimTestFunds(wallet.address);
+    } catch (e) {
+      if (e.offline) setOffline(true);
+      throw e;
     }
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body.error ?? `Faucet answered ${r.status}`);
     setGot(body);
     await refresh();
     return { hash: body.hashes.tbill ?? body.hashes.tusd ?? null };

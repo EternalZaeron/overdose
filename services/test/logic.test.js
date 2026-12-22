@@ -153,3 +153,21 @@ test('requiredTtl: our contracts and code at 30 days, pool shared data at 45, us
   assert.equal(requiredTtl({ contract: 'CPOOL', kind: 'data', userKeyed: true }, ctx, 10), null);
   assert.equal(requiredTtl({ contract: 'CTOKEN', kind: 'data', userKeyed: false }, ctx, 10), null);
 });
+
+// ----- heartbeats -----
+import { beat, readHealth } from '../src/health.js';
+import { mkdtempSync, writeFileSync as writeHb } from 'node:fs';
+import { tmpdir } from 'node:os';
+
+test('heartbeats: written atomically, read back by name, junk ignored', () => {
+  const dir = mkdtempSync(`${tmpdir()}/hb-`);
+  beat('keeper', { ledger: 7, borrowers: 2 }, dir);
+  beat('ttl', { entries: 16 }, dir);
+  writeHb(`${dir}/secret.json`, '{"x":1}');
+  writeHb(`${dir}/publisher.json`, '{not json');
+  const h = readHealth(dir);
+  assert.deepEqual(Object.keys(h).sort(), ['keeper', 'ttl']);
+  assert.equal(h.keeper.borrowers, 2);
+  assert.ok(Date.parse(h.ttl.at) > 0);
+  assert.deepEqual(readHealth(`${dir}/missing`), {});
+});

@@ -33,7 +33,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=@DIR@/services/.state
+ReadWritePaths=@DIR@/services/.state @DIR@/services/.health
 
 [Install]
 WantedBy=multi-user.target

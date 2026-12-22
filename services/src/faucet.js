@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { pathToFileURL } from 'node:url';
 import { Horizon, StrKey } from '@stellar/stellar-sdk';
 import { Chain, REPO, arg, keypair, loadDeployment, log } from './chain.js';
+import { readHealth } from './health.js';
 
 const ONE = 10_000_000n;
 export const LIMITS = {
@@ -195,6 +196,9 @@ async function main() {
         tbill: LIMITS.tbill.toString(), tusd: LIMITS.tusd.toString(), cooldownHours: LIMITS.cooldown / 3600,
         dailyCap: LIMITS.dailyCap, usedToday: state.days?.[day] ?? 0, ok: true,
       });
+    }
+    if (req.method === 'GET' && req.url === '/api/health') {
+      return send(res, 200, { now: new Date().toISOString(), services: readHealth() });
     }
     if (req.method !== 'POST' || req.url !== '/api/faucet') return send(res, 404, { error: 'Not found' });
     let body = '';

@@ -77,14 +77,16 @@ export default function App() {
   }, []);
 
   const connect = async (kind) => {
+    let w;
     if (kind === 'freighter') {
-      setWallet(await connectFreighter());
+      w = await connectFreighter();
     } else {
-      const w = localWallet(true);
+      w = localWallet(true);
       const info = await accountInfo(w.address);
       if (!info.exists) await friendbot(w.address);
-      setWallet(w);
     }
+    setWallet(w);
+    return w;
   };
 
   const disconnect = () => {

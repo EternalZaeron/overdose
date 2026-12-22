@@ -12,19 +12,23 @@ code. Where something is weak or mocked, it says so.
 
 ## Check it in 5 minutes
 
-1. **Use it (2 min).** Open [overdose.pw](https://overdose.pw), then **Get test funds** →
-   **Use a test key** (or Freighter on Testnet). The faucet approves your address as the
-   issuer would and sends 1,000 TBILL and 2,000 tUSD. Then on **Borrow**, deposit and
-   borrow. You will see your health, your liquidation price and a one‑transaction exit.
+1. **Use it (1 min).** Open [overdose.pw](https://overdose.pw) and press **Run the demo**.
+   With a throwaway test key (or your Freighter on Testnet) it adds the trustlines, has the
+   faucet approve you as the issuer would and send 1,000 TBILL, deposits it and borrows
+   500 tUSD: four real transactions, each linked as it lands, in about 40 seconds. Below
+   it you see your health, your liquidation price and a one‑transaction exit, and a
+   **Running now** strip: the NAV's age on chain and the last heartbeat of the publisher,
+   the keeper and the storage guard on our server.
    Your first deposit pays about 180 test XLM of rent for your own Blend position, because
    testnet rent is near its peak (see [README, testnet rent](README.md#what-is-real-and-what-is-mocked)).
    The test key is funded by friendbot with 10,000 XLM.
 2. **See the problem and the fix (1 min).** On **Stress test**, the same NAV drop is shown
    twice with real transactions: an unapproved outsider gets stuck, and our liquidator
    clears it. Each hash opens on stellar.expert.
-3. **Confirm the system is live (1 min).** The NAV is re‑signed every 12 hours by our
-   publisher, and Blend refuses a price older than 24 hours, so a fresh price means the
-   server is running:
+3. **Confirm the system is live yourself (1 min).** The NAV is re‑signed every 12 hours by
+   our publisher, and Blend refuses a price older than 24 hours, so a fresh price means the
+   publisher is running (the heartbeats are also at
+   [overdose.pw/api/health](https://overdose.pw/api/health)):
 
    ```sh
    stellar keys generate judge --network testnet --fund
@@ -56,7 +60,7 @@ code. Where something is weak or mocked, it says so.
 
 **Working product (30).** Live on testnet with three contracts and a Blend pool from the
 official factory. Four services run 24/7 under systemd with alerts: NAV publisher, keeper,
-TTL guard and faucet. A judge can go from nothing to a loan in two minutes with no wallet.
+TTL guard and faucet. A judge goes from nothing to a loan with one click and no wallet, in under a minute.
 The full borrower, lender, issuer and stress‑test flows are in the app.
 *Weak spots:* testnet only, TBILL and tUSD are test tokens, and the redemption desk stands in
 for the issuer's real redemption window.

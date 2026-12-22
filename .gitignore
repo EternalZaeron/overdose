@@ -13,6 +13,7 @@ SECURITY-NOTES.md
 # Node service
 services/node_modules/
 services/.state/
+services/.health/
 app/node_modules/
 app/dist/
 video/

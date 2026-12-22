@@ -47,6 +47,10 @@ chmod -R a+rX "$DIR/services/node_modules"
 mkdir -p "$DIR/services/.state"
 chown -R "$USER_NAME" "$DIR/services/.state"
 chmod 0700 "$DIR/services/.state"
+# Heartbeats (times and counts, nothing secret): written by the services, read by the faucet.
+mkdir -p "$DIR/services/.health"
+chown -R "$USER_NAME" "$DIR/services/.health"
+chmod 0755 "$DIR/services/.health"
 
 for f in "$DIR"/services/ops/*.service "$DIR"/services/ops/*.timer; do
   sed -e "s#@USER@#$USER_NAME#g" -e "s#@FAUCET_USER@#$FAUCET_USER#g" -e "s#@DIR@#$DIR#g" \

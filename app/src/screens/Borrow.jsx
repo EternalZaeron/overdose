@@ -4,6 +4,8 @@ import { ALL, C, REQ, arg, submit } from '../lib/chain.js';
 import { position } from '../lib/blend.js';
 import { amount, parseAmount, price } from '../lib/format.js';
 import NavLadder from '../components/NavLadder.jsx';
+import QuickStart from '../components/QuickStart.jsx';
+import Live from '../components/Live.jsx';
 import { AmountField, Result, Stat, TxLink, useAction } from '../components/ui.jsx';
 
 export default function Borrow() {
@@ -23,6 +25,7 @@ export default function Borrow() {
             the fund's yield. The issuer decides who may hold TBILL, so the first check is whether
             your account is on its list.
           </p>
+          <QuickStart />
         </div>
         <div className="card" aria-label="Borrow">
           <h2>Borrow</h2>
@@ -58,6 +61,8 @@ export default function Borrow() {
           </div>
         </div>
       </section>
+
+      <Live />
 
       <section className="frame position" aria-label="Your position">
         <div className="position-top">
