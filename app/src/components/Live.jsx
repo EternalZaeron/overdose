@@ -42,13 +42,14 @@ export default function Live() {
   const nav = pool?.nav;
   const navAgeH = nav ? (now / 1000 - Number(nav.timestamp)) / 3600 : null;
   const s = health?.services ?? {};
-  const alive = (name) => s[name] && (now - Date.parse(s[name].at)) / 1000 < LIMIT_S[name];
+  // null while loading: a neutral dot, not a red one.
+  const alive = (name) => (health === null && !down ? null : Boolean(s[name]) && (now - Date.parse(s[name].at)) / 1000 < LIMIT_S[name]);
 
   const items = [
     {
       name: 'NAV on chain',
-      ok: nav != null,
-      text: nav ? `${price(BigInt(nav.price))}, signed ${navAgeH < 1 ? `${Math.round(navAgeH * 60)} min` : `${navAgeH.toFixed(1)} h`} ago` : 'stale: Blend pauses new loans',
+      ok: pool ? nav != null : null,
+      text: !pool ? 'loading…' : nav ? `${price(BigInt(nav.price))}, signed ${navAgeH < 1 ? `${Math.round(navAgeH * 60)} min` : `${navAgeH.toFixed(1)} h`} ago` : 'stale: Blend pauses new loans',
       note: 'expires after 24 h',
       href: explorer('contract', C.oracle),
     },
@@ -77,12 +78,12 @@ export default function Live() {
       <h2 className="live-title">Running now</h2>
       <ul>
         {items.map((it) => (
-          <li key={it.name} className={it.ok ? 'up' : 'down'}>
+          <li key={it.name} className={it.ok === null ? '' : it.ok ? 'up' : 'down'}>
             <span className="live-dot" aria-hidden="true" />
             <span className="live-name">
               {it.href ? <a href={it.href} target="_blank" rel="noreferrer">{it.name}</a> : it.name}
             </span>
-            <span className="live-text">{it.text ?? (down ? 'status unavailable' : 'no heartbeat yet')}</span>
+            <span className="live-text">{it.text ?? (down ? 'status unavailable' : health === null ? 'loading…' : 'no heartbeat yet')}</span>
             <span className="live-note">{it.note}</span>
           </li>
         ))}

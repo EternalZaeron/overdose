@@ -90,37 +90,48 @@ async function main() {
     [d.accounts.tbillIssuer, pool, 'submit', async () => [arg.address(d.accounts.tbillIssuer), arg.address(d.accounts.tbillIssuer), arg.address(d.accounts.tbillIssuer), arg.vec([arg.request(2, tbill, 10_000_000n)])]],
   ];
 
+  // Keys seen by earlier passes: if a probe fails (say the issuer has frozen the pool, so a
+  // TBILL deposit cannot be simulated), its entries are still kept live.
+  const known = new Map();
   let failures = 0;
   for (;;) {
+    const problems = [];
+    const note = (where, err) => {
+      problems.push(`${where}: ${String(err?.message ?? err).slice(0, 160)}`);
+      log('ttl.error', { where, error: String(err?.message ?? err) });
+    };
     try {
       await topUp(chain, kp, minXlm);
-      const seen = new Map();
-      for (const [source, id, method, args] of probes) {
-        for (const key of await footprintOf(chain, source, id, method, await args())) seen.set(key.toXDR('base64'), key);
+    } catch (err) {
+      note('top-up', err);
+    }
+    for (const [source, id, method, args] of probes) {
+      try {
+        for (const key of await footprintOf(chain, source, id, method, await args())) known.set(key.toXDR('base64'), key);
+      } catch (err) {
+        note(`probe ${method}`, err);
       }
-      // Group the keys by the TTL they need.
-      const groups = new Map();
-      for (const key of seen.values()) {
-        const need = requiredTtl(describeKey(key), ctx, margin);
-        if (need === null) continue;
-        groups.set(need, [...(groups.get(need) ?? []), key]);
-      }
-      let fee = 0n;
-      let count = 0;
-      for (const [need, keys] of groups) {
-        const done = await ensureTtl(io, keys, need);
+    }
+    let fee = 0n;
+    let count = 0;
+    let entries = 0;
+    // One entry at a time, so one that cannot be extended does not hold up the others.
+    for (const key of known.values()) {
+      const need = requiredTtl(describeKey(key), ctx, margin);
+      if (need === null) continue;
+      entries += 1;
+      try {
+        const done = await ensureTtl(io, [key], need);
         count += done.length;
         fee += done.reduce((a, x) => a + x.fee, 0n);
+      } catch (err) {
+        note(`extend ${describeKey(key).kind} ${describeKey(key).contract ?? ''}`, err);
       }
-      const entries = [...groups.values()].reduce((a, k) => a + k.length, 0);
-      log('ttl.pass', { entries, extensions: count, feeXlm: Number(fee) / 1e7 });
-      beat('ttl', { entries, extensions: count });
-      failures = 0;
-    } catch (err) {
-      failures += 1;
-      log('ttl.error', { error: String(err?.message ?? err) });
-      if (failures === 3) await alert(`TTL guard failing: ${String(err?.message ?? err).slice(0, 200)}`);
     }
+    log('ttl.pass', { entries, extensions: count, feeXlm: Number(fee) / 1e7, problems: problems.length });
+    beat('ttl', { entries, extensions: count, problems: problems.length });
+    failures = problems.length ? failures + 1 : 0;
+    if (failures === 3) await alert(`TTL guard: problems in 3 passes in a row. ${problems.join('; ').slice(0, 300)}`);
     await sleep(everyMs);
   }
 }

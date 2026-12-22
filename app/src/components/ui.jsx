@@ -33,7 +33,7 @@ const POOL_ERRORS = {
   1224: 'Blend refused: the collateral would fall below the pool minimum of 1 dollar.',
 };
 
-function explain(e) {
+export function explain(e) {
   if (e?.code && POOL_ERRORS[e.code]) return POOL_ERRORS[e.code];
   const m = String(e?.message ?? e);
   if (/trustline entry is missing|not authorized|TrustlineMissing/i.test(e?.raw ?? m)) return 'The TBILL issuer has not authorized this account (or the pool) to hold TBILL.';

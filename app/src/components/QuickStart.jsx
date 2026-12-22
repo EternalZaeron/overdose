@@ -3,12 +3,13 @@ import { useApp } from '../App.jsx';
 import { C, REQ, TBILL, TUSD, accountInfo, arg, balance, submit, trustOps } from '../lib/chain.js';
 import { claimTestFunds } from '../lib/faucet.js';
 import { amount } from '../lib/format.js';
-import { TxLink } from './ui.jsx';
+import { TxLink, explain } from './ui.jsx';
+import { forgetLocalWallet, friendbot } from '../lib/wallet.js';
 
 const DEPOSIT = 1_000n * 10_000_000n;
 
 const STEPS = [
-  { id: 'key', label: 'Test key, funded by Friendbot' },
+  { id: 'key', label: 'Account with testnet XLM (Friendbot)' },
   { id: 'trust', label: 'Trustlines for TBILL and tUSD' },
   { id: 'faucet', label: 'Issuer approves you and sends TBILL and tUSD' },
   { id: 'deposit', label: 'Deposit TBILL as collateral' },
@@ -29,14 +30,20 @@ export default function QuickStart() {
 
   const mark = (id, info) => setDone((d) => ({ ...d, [id]: info ?? {} }));
 
+  // A test key that has run the demo has no TBILL left and its faucet claim is spent for
+  // 24 hours, so running again starts from a new key. Freighter accounts are kept.
+  const fresh = finished && wallet?.kind === 'local';
+
   const run = async () => {
     setError(null);
     setDone({});
     let step = 'key';
     try {
       setCurrent(step);
-      const w = wallet ?? (await connect('local'));
-      mark('key', { note: wallet?.kind === 'freighter' ? 'your Freighter account' : null });
+      if (fresh) forgetLocalWallet();
+      const w = wallet && !fresh ? wallet : await connect('local');
+      if (!(await accountInfo(w.address)).exists) await friendbot(w.address);
+      mark('key', { note: w.kind === 'freighter' ? 'your Freighter account' : null });
 
       step = 'trust';
       setCurrent(step);
@@ -87,7 +94,7 @@ export default function QuickStart() {
       await refresh();
     } catch (e) {
       setCurrent(null);
-      setError({ step, message: String(e?.message ?? e) });
+      setError({ step, message: explain(e) });
     }
   };
 
@@ -103,7 +110,7 @@ export default function QuickStart() {
           </p>
         </div>
         <button type="button" onClick={run} disabled={current !== null}>
-          {current ? 'Running…' : finished ? 'Run it again' : 'Run the demo'}
+          {current ? 'Running…' : fresh ? 'Run again with a new key' : finished ? 'Run it again' : 'Run the demo'}
         </button>
       </div>
       {(current || error || Object.keys(done).length > 0) && (
