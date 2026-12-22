@@ -42,6 +42,7 @@ export default function Borrow() {
             </Step>
 
             <Step n={2} title="Issuer approval" done={authorized} blocked={!wallet}>
+              {wallet && !me && <p>Checking with the issuer…</p>}
               {wallet && me && authorized && <p>The issuer has approved this account to hold TBILL.</p>}
               {wallet && me && !authorized && (
                 <p>
@@ -68,7 +69,7 @@ export default function Borrow() {
         <div className="position-top">
           <div>
             <h2>Where your loan stands</h2>
-            {!p && <p className="muted">Connect a wallet to see your collateral, debt and liquidation price.</p>}
+            {!p && <p className="muted">{wallet ? 'Loading your position…' : 'Connect a wallet to see your collateral, debt and liquidation price.'}</p>}
             {p && <PositionSummary p={p} />}
           </div>
           {p && <Exit p={p} />}

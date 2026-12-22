@@ -163,6 +163,13 @@ export function ConnectButtons({ className = 'wallet' }) {
     setBusy(true);
     setErr(null);
     try {
+      // Freighter takes a couple of seconds to answer whether it is installed, so the
+      // buttons never change while it does: the check happens on click instead.
+      if (kind === 'freighter' && !(hasFreighter ?? (await freighterAvailable()))) {
+        window.open('https://www.freighter.app/', '_blank', 'noopener');
+        setErr('Freighter is not installed in this browser. Install it, or use a test key.');
+        return;
+      }
       await connect(kind);
     } catch (e) {
       setErr(e.message);
@@ -173,14 +180,10 @@ export function ConnectButtons({ className = 'wallet' }) {
   return (
     <div className={className}>
       {err && <span className="error inline">{err}</span>}
-      {hasFreighter === false ? (
-        <a className="wallet-install" href="https://www.freighter.app/" target="_blank" rel="noreferrer">Install Freighter</a>
-      ) : (
-        <button type="button" onClick={go('freighter')} disabled={busy || hasFreighter === null}>
-          Connect Freighter
-        </button>
-      )}
-      <button type="button" className={hasFreighter === false ? '' : 'quiet'} onClick={go('local')} disabled={busy}>
+      <button type="button" className="quiet" onClick={go('freighter')} disabled={busy}>
+        Connect Freighter
+      </button>
+      <button type="button" onClick={go('local')} disabled={busy}>
         Use a test key
       </button>
     </div>
