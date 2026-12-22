@@ -110,9 +110,17 @@ running on our server:
 |---|---|
 | Blend v2 pool from the official testnet factory, audited pool code (hash-checked) | TBILL is our test asset with BENJI's flags, not a real fund share |
 | Our three Soroban contracts, deployed and wired | tUSD is a test dollar, not USDC |
-| Keeper, NAV publisher and faucet running 24/7 on a server | The NAV is a 4.5% business-day accrual, standing in for a fund administrator's feed |
+| Keeper, NAV publisher, TTL guard and faucet running 24/7 on a server | The NAV is a 4.5% business-day accrual, standing in for a fund administrator's feed |
 | Liquidations, auctions, the issuer freeze: real testnet transactions | The redemption desk stands in for the issuer's redemption window |
 | Backstop funded with real Blend testnet BLND/USDC (Blend's faucet) | One admin key; see [Centralization](#centralization) |
+
+**Testnet rent.** In December 2026 testnet state sits close to its target size and rent
+is near its peak: one day of rent for a contract's code costs more than a transaction may pay
+at all (~429 XLM). A contract that extends its own storage then cannot be called. The TTL
+guard (`services/src/ttl-guard.js`) keeps the shared storage of the pool and our contracts
+above each contract's threshold, extending in steps under the fee cap, so no borrower or
+liquidation pays that day of rent. A new borrower's first deposit still pays for their own
+Blend position, about 180 test XLM today, which friendbot covers. Mainnet rent is at its floor.
 
 ## The problem: liquidating a permissioned fund
 

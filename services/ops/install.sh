@@ -78,5 +78,5 @@ check_keys "$USER_NAME" navpub keeper poolguard -- rwaiss tusdiss deployer
 check_keys "$FAUCET_USER" rwaiss tusdiss -- navpub keeper poolguard deployer
 
 systemctl daemon-reload
-systemctl enable --now tbill-publisher.service tbill-keeper.service tbill-faucet.service tbill-nav-check.timer
-systemctl --no-pager status tbill-publisher.service tbill-keeper.service tbill-faucet.service | head -30
+systemctl enable --now tbill-publisher.service tbill-keeper.service tbill-ttl.service tbill-faucet.service tbill-nav-check.timer
+systemctl --no-pager status tbill-publisher.service tbill-keeper.service tbill-ttl.service tbill-faucet.service | head -30

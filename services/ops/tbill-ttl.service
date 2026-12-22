@@ -1,0 +1,38 @@
+# TTL guard: extends the shared storage of the pool and our contracts ahead of time, in steps
+# under the fee cap, so no user or keeper transaction has to pay a day of rent. Key: the operator.
+[Unit]
+Description=Overdose: TTL guard
+Wants=network-online.target
+After=network-online.target
+# Never give up restarting (the default stops after 5 failures in 10 s).
+StartLimitIntervalSec=0
+OnFailure=tbill-alert@%n.service
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@DIR@/services
+Environment=NODE_ENV=production
+EnvironmentFile=-/etc/tbill-lending.env
+# node and the stellar CLI, as found by install.sh
+Environment=PATH=@PATH@
+Environment=ALERT_STATE_DIR=@DIR@/services/.state
+ExecStart=@NODE@ src/ttl-guard.js
+Restart=always
+RestartSec=10
+# Any stop that is not a clean shutdown (crash, kill, failed start) alerts; a crash loop
+# alerts at most every 15 minutes. With Restart=always the unit never reaches "failed",
+# so OnFailure= alone would stay silent.
+ExecStopPost=/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || exec @NODE@ scripts/alert.js %n "stopped ($$SERVICE_RESULT, $$EXIT_CODE $$EXIT_STATUS), restarting"'
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=tbill-ttl
+# Hardening: read-only system, writes only to the state directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@DIR@/services/.state
+
+[Install]
+WantedBy=multi-user.target

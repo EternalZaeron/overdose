@@ -110,3 +110,46 @@ test('LP needed for the backstop threshold', () => {
   assert.ok(t.blnd >= (withMargin * comet.blnd) / comet.totalSupply);
   assert.ok(t.usdc >= (withMargin * comet.usdc) / comet.totalSupply);
 });
+
+// ----- TTL extension in steps under the fee cap -----
+import { ensureTtl } from '../src/ttl.js';
+
+test('ensureTtl skips entries already above the target', async () => {
+  const io = { ttls: async (k) => k.map((key) => ({ key, ttlLeft: 1000 })), quote: async () => 1n, extend: async () => assert.fail('no extension expected') };
+  assert.deepEqual(await ensureTtl(io, ['a'], 900), []);
+});
+
+test('ensureTtl halves the step until the fee fits, then finishes the gap', async () => {
+  const made = [];
+  // fee proportional to the extension beyond the current TTL of 100 ledgers: 10 stroops/ledger
+  let ttl = 100;
+  const io = {
+    ttls: async (k) => k.map((key) => ({ key, ttlLeft: ttl })),
+    quote: async (_k, extendTo) => BigInt((extendTo - ttl) * 10),
+    extend: async (_k, extendTo) => { made.push(extendTo - ttl); ttl = extendTo; },
+  };
+  const out = await ensureTtl(io, ['k'], 4100, { maxFee: 15_000n, minStep: 100 });
+  // gap 4000 -> 2000 -> 1000 fits; then the gap 3000 -> 1500 fits twice
+  assert.deepEqual(made, [1000, 1500, 1500]);
+  assert.equal(out.length, 3);
+  assert.ok(out.every((x) => x.fee <= 15_000n));
+});
+
+test('ensureTtl refuses when even the smallest step is over the cap', async () => {
+  const io = { ttls: async (k) => k.map((key) => ({ key, ttlLeft: 0 })), quote: async () => 10n ** 12n, extend: async () => {} };
+  await assert.rejects(ensureTtl(io, ['k'], 10_000, { maxFee: 1n, minStep: 720 }), /over the cap/);
+});
+
+// ----- TTL guard: which entries to keep and how long -----
+import { requiredTtl } from '../src/ttl-guard.js';
+
+test('requiredTtl: our contracts and code at 30 days, pool shared data at 45, user entries left alone', () => {
+  const ctx = { ours: ['CORACLE'], pool: 'CPOOL' };
+  const D = 17_280;
+  assert.equal(requiredTtl({ contract: 'CORACLE', kind: 'data', userKeyed: false }, ctx, 10), 30 * D + 10);
+  assert.equal(requiredTtl({ contract: null, kind: 'code', userKeyed: false }, ctx, 10), 30 * D + 10);
+  assert.equal(requiredTtl({ contract: 'CPOOL', kind: 'instance', userKeyed: false }, ctx, 10), 30 * D + 10);
+  assert.equal(requiredTtl({ contract: 'CPOOL', kind: 'data', userKeyed: false }, ctx, 10), 45 * D + 10);
+  assert.equal(requiredTtl({ contract: 'CPOOL', kind: 'data', userKeyed: true }, ctx, 10), null);
+  assert.equal(requiredTtl({ contract: 'CTOKEN', kind: 'data', userKeyed: false }, ctx, 10), null);
+});

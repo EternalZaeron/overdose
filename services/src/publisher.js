@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { Chain, arg, keypair, loadDeployment, log, sleep } from './chain.js';
 import { accrualTarget } from './nav-source.js';
 import { alert } from './alert.js';
+import { CONTRACT_TTL_THRESHOLD, TTL_MARGIN, ensureTtl, footprintOf, networkIo } from './ttl.js';
 
 /** Pure decision for one tick. All amounts bigint, times in seconds. */
 export function decide({ now, last, feed, target, heartbeatAfter }) {
@@ -61,7 +62,15 @@ async function main() {
       const step = decide({ now, last, feed, target, heartbeatAfter });
       log('publisher.tick', { action: step.action, reason: step.reason, nav: last.price, age: now - Number(last.timestamp) });
       if (step.action === 'publish') {
-        const r = await chain.send(kp, oracle, 'set_nav', [arg.address(tbill), arg.i128(step.nav)]);
+        const args = [arg.address(tbill), arg.i128(step.nav)];
+        // Extend the oracle's entries first, in steps under the fee cap, so `set_nav` does
+        // not have to: on testnet with high rent its own extension exceeds the fee limit.
+        const keys = await footprintOf(chain, me, oracle, 'set_nav', args);
+        const ext = await ensureTtl(networkIo(chain, kp), keys, CONTRACT_TTL_THRESHOLD + TTL_MARGIN);
+        if (ext.length) {
+          log('publisher.ttl_extended', { entries: ext.length, fee: ext.reduce((a, x) => a + x.fee, 0n) });
+        }
+        const r = await chain.send(kp, oracle, 'set_nav', args);
         log('publisher.published', { nav: step.nav, reason: step.reason, hash: r.hash });
       } else if (step.action === 'halt' && now - lastHalt > 3600) {
         lastHalt = now;

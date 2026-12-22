@@ -123,6 +123,18 @@ export class Chain {
       .build();
   }
 
+  /** An unsigned contract call from `source`, for simulation (no account lookup). */
+  buildCall(source, contractId, method, args = []) {
+    return this.#tx(source, contractId, method, args, { simulateOnly: true });
+  }
+
+  /** Submit a signed transaction and wait for it. Returns the transaction result. */
+  async submit(signed, what) {
+    const sent = await withRetry(() => this.server.sendTransaction(signed));
+    if (sent.status === 'ERROR' || sent.status === 'TRY_AGAIN_LATER') throw new Error(`${what} not accepted: ${sent.status}`);
+    return this.#wait(sent.hash, what);
+  }
+
   /** Poll a submitted transaction until it lands or can no longer land. */
   async #wait(hash, what) {
     const deadline = Date.now() + (TX_TIMEOUT + 15) * 1000;
