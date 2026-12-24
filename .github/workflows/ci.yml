@@ -59,6 +59,8 @@ jobs:
     name: Testnet contracts match this code
     # The deployed wasm was built on Apple silicon. Cargo folds the host into each crate's hash,
     # and that hash decides the order of functions in the wasm, so the check builds on the same host.
+    # macOS runners can queue for a long time, so this runs daily and on demand, not on every push.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
