@@ -1,6 +1,6 @@
 # Overdose
 
-[![ci](https://github.com/EternalZaeron/overdose/actions/workflows/ci.yml/badge.svg)](https://github.com/EternalZaeron/overdose/actions/workflows/ci.yml)
+[![ci](https://github.com/EternalZaeron/overdose/actions/workflows/ci.yml/badge.svg?event=push)](https://github.com/EternalZaeron/overdose/actions/workflows/ci.yml)
 
 **Borrow dollars against a tokenized T‑bill fund on Stellar, inside the issuer's rules.**
 
