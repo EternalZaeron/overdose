@@ -19,6 +19,7 @@
 //
 // One borrower's failure never stops the pass over the others.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { scValToNative } from '@stellar/stellar-sdk';
 import { throttled } from './alert.js';
@@ -179,7 +180,7 @@ export async function scanEvents(server, pool, state, latest, { lookback = 100_0
   state.cursor = Math.min(scanned, latest);
 }
 
-const STATE = `${REPO}services/.state/keeper.json`;
+const STATE = process.env.KEEPER_STATE ?? `${REPO}services/.state/keeper.json`;
 const FRESH = { cursor: 0, borrowers: [], icedByKeeper: false };
 const loadState = () => {
   try {
@@ -189,7 +190,7 @@ const loadState = () => {
   }
 };
 const saveState = (s) => {
-  mkdirSync(`${REPO}services/.state`, { recursive: true });
+  mkdirSync(dirname(STATE), { recursive: true });
   writeFileSync(`${STATE}.tmp`, JSON.stringify(s, null, 2));
   renameSync(`${STATE}.tmp`, STATE);
 };

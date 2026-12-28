@@ -29,7 +29,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { Asset, Keypair, Operation } from '@stellar/stellar-sdk';
-import { Chain, REPO, arg, keypair, loadDeployment, log, sleep } from '../src/chain.js';
+import { Chain, DEPLOYMENT, REPO, arg, keypair, loadDeployment, log, sleep } from '../src/chain.js';
 
 const ONE = 10_000_000n;
 const NAV_START = ONE; // $1.00
@@ -37,13 +37,17 @@ const NAV_DOWN = BigInt(process.env.E2E_NAV_DOWN ?? 9_000_000n); // $0.90, the o
 const SERVER_KEEPER = process.env.E2E_KEEPER === 'server';
 const SERVER = process.env.E2E_SERVER ?? 'stellar-do';
 const OUTSIDER_WAIT = Number(process.env.E2E_OUTSIDER_WAIT ?? (SERVER_KEEPER ? 150 : 200)); // ledgers into the auction
-const KEEPER_UNIT = process.env.E2E_KEEPER_UNIT ?? 'tbill-keeper';
+const KEEPER_UNIT = process.env.E2E_KEEPER_UNIT ?? 'tbill-keeper'; // 'none': no service keeper to stop
+// E2E_OUT=path/run writes path/run.json and path/run.md (default deploy/e2e-run).
+const OUT = process.env.E2E_OUT ?? `${REPO}deploy/e2e-run`;
+// TBILL the AFTER borrower posts; it borrows 84% of it (health 0.92 at $0.90).
+const COLLATERAL = BigInt(process.env.E2E_COLLATERAL ?? 10_000n);
 const WITHDRAW_ALL = 100_000_000_000_000_000_000n;
 
 const d = loadDeployment();
 const C = d.contracts;
 const chain = new Chain();
-const RUN_FILE = `${REPO}deploy/e2e-run.json`;
+const RUN_FILE = `${OUT}.json`;
 const ALL = ['after', 'before', 'freeze'];
 const ONLY = process.argv.length > 2 ? process.argv.slice(2) : null; // e.g. `before freeze`; default: all
 if (ONLY?.some((s) => !ALL.includes(s))) throw new Error(`scenarios: ${ALL.join(', ')}`);
@@ -211,8 +215,8 @@ function startKeeper() {
 async function after() {
   const S = 'after';
   await navToStart(S);
-  // At $1 the borrower may borrow 10,000 x 0.9 x 0.95 = 8,550; at $0.90 health is 0.92.
-  const alice = await borrower(S, 'borrower', 10_000n * ONE, 8_400n * ONE);
+  // At $1 the borrower may borrow 0.9 x 0.95 = 85.5% of the collateral; at $0.90 health is 0.92.
+  const alice = await borrower(S, 'borrower', COLLATERAL * ONE, (COLLATERAL * 84n / 100n) * ONE);
   const a = alice.publicKey();
   const liqBefore = { tusd: await balance(C.tusd, C.liquidator), tbill: await balance(C.tbill, C.liquidator) };
   const deskBefore = { tusd: await balance(C.tusd, C.desk), tbill: await balance(C.tbill, C.desk) };
@@ -386,7 +390,7 @@ function markdown() {
   const json = (v) => JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? x.toString() : x));
   return `# End-to-end run on testnet
 
-Started ${run.startedAt}, finished ${run.finishedAt ?? '(running)'}. Produced by \`services/scripts/e2e.js\` against the addresses in \`deploy/testnet.json\`. Amounts in tokens (7 decimals). Each scenario uses fresh accounts and starts from NAV $1.
+Started ${run.startedAt}, finished ${run.finishedAt ?? '(running)'}. Produced by \`services/scripts/e2e.js\` against the addresses in \`${DEPLOYMENT}\`. Amounts in tokens (7 decimals). Each scenario uses fresh accounts and starts from NAV $1.
 ${run.error ? `\n**The run stopped with an error:** \`${run.error}\`\n` : ''}
 ## After: our liquidator (authorized by the TBILL issuer)
 
@@ -442,7 +446,7 @@ ${rows('reset')}
 function save() {
   const json = JSON.stringify(run, (_, v) => (typeof v === 'bigint' ? v.toString() : v), 2);
   writeFileSync(RUN_FILE, `${json}\n`);
-  writeFileSync(`${REPO}deploy/e2e-run.md`, markdown());
+  writeFileSync(`${OUT}.md`, markdown());
 }
 
 async function main() {
@@ -450,7 +454,7 @@ async function main() {
   TUSD = new Asset('TUSD', d.accounts.tusdIssuer);
   let restart = false;
   try {
-    restart = SERVER_KEEPER ? false : stopServiceKeeper();
+    restart = SERVER_KEEPER || KEEPER_UNIT === 'none' ? false : stopServiceKeeper();
     if (SCENARIOS.includes('after')) await after();
     if (SCENARIOS.includes('before')) await before();
     if (SCENARIOS.includes('freeze')) await freeze();
@@ -472,7 +476,7 @@ async function main() {
     }
     run.finishedAt = new Date().toISOString();
     save();
-    log('e2e.done', { report: 'deploy/e2e-run.md', ok: !run.error });
+    log('e2e.done', { report: `${OUT}.md`, ok: !run.error });
   }
 }
 

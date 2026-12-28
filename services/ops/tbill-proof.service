@@ -1,0 +1,33 @@
+# Hourly proof: one full liquidation on the proof pool (deploy/proof-testnet.json), published
+# at overdose.pw/proof/. A separate deployment of the same contracts, with its own keys, run by
+# its own user from its own checkout, so it never touches the app's pool or the services above.
+# Keys (stellar CLI store in /var/lib/tbill-proof): proof-admin, proof-rwaiss, proof-tusdiss,
+# proof-keeper, proof-guard.
+[Unit]
+Description=Overdose: hourly liquidation proof on the proof pool
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=tbill-proof
+WorkingDirectory=/opt/overdose-proof/services
+Environment=NODE_ENV=production
+Environment=HOME=/var/lib/tbill-proof
+Environment=PATH=/usr/bin:/usr/local/bin:/bin
+Environment=DEPLOYMENT=deploy/proof-testnet.json
+Environment=PROOF_DIR=/var/lib/tbill-proof/public
+Environment=KEEPER_STATE=/var/lib/tbill-proof/keeper.json
+Environment=HEALTH_DIR=/var/lib/tbill-proof/health
+Environment=ALERT_STATE_DIR=/var/lib/tbill-proof
+# Testnet surge pricing: let the stellar CLI bid above the minimum inclusion fee.
+Environment=STELLAR_INCLUSION_FEE=10000
+ExecStart=/usr/bin/node scripts/proof.js
+TimeoutStartSec=55min
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=tbill-proof
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/tbill-proof

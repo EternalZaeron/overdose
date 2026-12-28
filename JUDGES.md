@@ -12,6 +12,15 @@ Videos: [demo, 2 min](https://youtu.be/GuvhUxZBxXc) · [technical walkthrough, 3
 This page is the short way through. Every claim links to a transaction, a test or a line of
 code. Where something is weak or mocked, it says so.
 
+## Where to look, by criterion
+
+| Criterion | Look at |
+|---|---|
+| **Working product (30)** | [overdose.pw](https://overdose.pw), **Run the demo**: a loan in four real transactions, no wallet needed. [overdose.pw/proof](https://overdose.pw/proof/): every hour our server runs one full liquidation on testnet (borrow, NAV down, keeper auction, liquidate + redeem in one transaction) and lists every transaction. |
+| **Innovation (25)** | The issuer‑approved liquidator of last resort ([`contracts/liquidator`](contracts/liquidator/src/lib.rs)) and the before/after on testnet: an outsider stuck with 750 TBILL vs. our one‑transaction clear ([e2e run](deploy/e2e-run.md)). |
+| **Market fit (25)** | [Self‑assessment](#selfassessment-against-the-criteria) and [README, Market](README.md#market): $4–5B of tokenized funds on Stellar, none of it in a Soroban lending pool. |
+| **Code quality (20)** | 101 contract tests against Blend's real pool wasm, differential fuzzing, a replay of real mainnet auctions ([README, Security testing](README.md#security-testing)); CI checks that the testnet contracts are this code. |
+
 ## Check it in 5 minutes
 
 1. **Use it (1 min).** Open [overdose.pw](https://overdose.pw) and press **Run the demo**.

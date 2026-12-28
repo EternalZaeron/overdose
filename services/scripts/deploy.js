@@ -37,7 +37,9 @@ import { lpForThreshold, tokensForLp } from '../src/backstop.js';
 const execFile = promisify(execFileCb);
 const NET = ['--network', 'testnet'];
 const HORIZON = process.env.HORIZON_URL ?? 'https://horizon-testnet.stellar.org';
-const OUT = `${REPO}deploy/testnet.json`;
+// DEPLOYMENT=deploy/proof-testnet.json (with its own identities and POOL_NAME) deploys a second,
+// independent copy: the proof pool that services/scripts/proof.js liquidates every hour.
+const OUT = `${REPO}${process.env.DEPLOYMENT ?? 'deploy/testnet.json'}`;
 const WASM = `${REPO}target/wasm32v1-none/release`;
 const cfg = (name) => JSON.parse(readFileSync(`${REPO}deploy/${name}`, 'utf8'));
 const blend = cfg('blend-testnet.json');
@@ -257,7 +259,7 @@ function blendPool() {
     // The pool's oracle is fixed at deploy: a new oracle means a new pool.
     C.pool = invoke(blend.poolFactoryV2, ids.admin, 'deploy', {
       admin: A.admin,
-      name: pool.name,
+      name: process.env.POOL_NAME ?? pool.name,
       salt: randomBytes(32).toString('hex'),
       oracle: C.oracle,
       backstop_take_rate: pool.backstop_take_rate,
@@ -469,14 +471,15 @@ async function main() {
   finishRetiring();
   deskAndLiquidator();
   authorizations();
-  liquidity();
+  // Blend takes no supply until the pool is active, and it activates on the backstop deposit.
   await backstop();
   activate();
+  liquidity();
   guardian();
   state.deployedAt ??= new Date().toISOString();
   state.reconciledAt = new Date().toISOString();
   save();
-  log('deploy.done', { out: 'deploy/testnet.json', ...state.contracts });
+  log('deploy.done', { out: OUT.slice(REPO.length), ...state.contracts });
 }
 
 // ----- backstop: claim BLND+USDC from Blend's testnet faucet, join comet, deposit -----

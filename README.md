@@ -1,6 +1,6 @@
 # Overdose
 
-[![ci](https://github.com/EternalZaeron/overdose/actions/workflows/ci.yml/badge.svg?event=push)](https://github.com/EternalZaeron/overdose/actions/workflows/ci.yml)
+[![ci](https://github.com/EternalZaeron/overdose/actions/workflows/ci.yml/badge.svg?event=push)](https://github.com/EternalZaeron/overdose/actions/workflows/ci.yml) [![hourly testnet liquidation](https://img.shields.io/endpoint?url=https%3A%2F%2Foverdose.pw%2Fproof%2Fbadge.json&cacheSeconds=600)](https://overdose.pw/proof/)
 
 **Borrow dollars against a tokenized T‑bill fund on Stellar, inside the issuer's rules.**
 
@@ -8,7 +8,7 @@ On testnet, an outsider who liquidated a loan against a permissioned fund paid o
 and was left with **750 TBILL it can never withdraw**. Our issuer‑approved liquidator cleared
 the same kind of position in one transaction: **+107.25 tUSD profit, no bad debt**.
 
-[Live app on testnet: overdose.pw](https://overdose.pw) · [Demo video](https://youtu.be/GuvhUxZBxXc) · [Technical walkthrough](https://youtu.be/sP6B-XkoBHY) · [For judges: check it in 5 minutes](JUDGES.md) · [Recorded end-to-end run](deploy/e2e-run.md) · [Contracts](#deployed-on-testnet)
+[Live app on testnet: overdose.pw](https://overdose.pw) · [Demo video](https://youtu.be/GuvhUxZBxXc) · [Technical walkthrough](https://youtu.be/sP6B-XkoBHY) · [For judges: check it in 5 minutes](JUDGES.md) · [Hourly liquidation proof](https://overdose.pw/proof/) · [Recorded end-to-end run](deploy/e2e-run.md) · [Contracts](#deployed-on-testnet)
 
 ![Overdose borrower screen](docs/borrow.png)
 
@@ -126,6 +126,24 @@ running on our server:
 | An unapproved outsider fills the same kind of auction: Blend accepts, the TBILL stays stuck | [`c3489abb…9931`](https://stellar.expert/explorer/testnet/tx/c3489abb19ce7af7fc9ee1d440f8304a7a30d453705daf88c68473926ac99931) |
 
 ![Stress test screen: the same NAV drop with and without issuer approval](docs/stress.png)
+
+### Hourly proof
+
+Every hour our server runs that same liquidation again and publishes it at
+[overdose.pw/proof](https://overdose.pw/proof/): a fresh borrower posts 2,000 TBILL and
+borrows 1,680 tUSD, the oracle admin writes the NAV down to $0.90, the keeper opens the
+auction, and the liquidator fills, repays, withdraws and redeems in one transaction. Then
+the NAV goes back to $1. The page lists every run with its transactions and the result
+(also as [JSON](https://overdose.pw/proof/index.json)).
+
+It runs on a **separate proof pool**: the same contracts deployed a second time with
+[`services/scripts/deploy.js`](services/scripts/deploy.js), with their own oracle, Blend
+pool, desk, liquidator, TBILL issuer and keys
+([`deploy/proof-testnet.json`](deploy/proof-testnet.json)). Writing the NAV down every hour
+on the app's pool would liquidate people trying the app. Runner:
+[`services/scripts/proof.js`](services/scripts/proof.js); systemd units:
+[`services/ops/tbill-proof.service`](services/ops/tbill-proof.service) and
+[`.timer`](services/ops/tbill-proof.timer).
 
 ## What is real and what is mocked
 

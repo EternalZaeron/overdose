@@ -1,0 +1,9 @@
+[Unit]
+Description=Overdose: run the liquidation proof every hour
+
+[Timer]
+OnCalendar=hourly
+Persistent=false
+
+[Install]
+WantedBy=timers.target

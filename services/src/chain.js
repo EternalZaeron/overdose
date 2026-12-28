@@ -24,8 +24,11 @@ export const NETWORK = {
 };
 
 /** Addresses written by `npm run deploy` (no keys in it). */
+/** deploy/testnet.json, or the file DEPLOYMENT names (relative to the repo), e.g. the proof pool's. */
+export const DEPLOYMENT = process.env.DEPLOYMENT ?? 'deploy/testnet.json';
+
 export function loadDeployment() {
-  return JSON.parse(readFileSync(`${REPO}deploy/testnet.json`, 'utf8'));
+  return JSON.parse(readFileSync(`${REPO}${DEPLOYMENT}`, 'utf8'));
 }
 
 // ----- keys: only from the stellar CLI's store (~/.config/stellar), kept in memory -----
