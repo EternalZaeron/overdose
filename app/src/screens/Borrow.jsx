@@ -114,8 +114,8 @@ function LiveBadge({ nav }) {
 function Proof() {
   return (
     <div className="proof">
-      <p className="proof-title">Proven on testnet</p>
       <ul>
+        <li><a className="proof-live" href="/proof/"><span className="live-dot" aria-hidden="true" /><span>Liquidated on testnet <b>every hour</b></span></a></li>
         <li><a href={explorer('tx', TX.stuck)} target="_blank" rel="noreferrer"><b>750 TBILL</b> stuck without approval</a></li>
         <li><a href={explorer('tx', TX.liquidated)} target="_blank" rel="noreferrer"><b>+107.25 tUSD</b> with ours</a></li>
         <li><a href="https://github.com/EternalZaeron/overdose#security-testing" target="_blank" rel="noreferrer"><b>101</b> contract tests</a></li>

@@ -413,6 +413,13 @@ ul.plain b { color: var(--text); font-weight: 500; }
 .proof a { display: inline-block; padding: 8px 14px; border-radius: 999px; background: rgb(22 22 26 / 0.82); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #c6c8cf; font-size: var(--t-small); text-decoration: none; }
 .proof a:hover { color: var(--text); background: rgb(40 40 46 / 0.9); }
 .proof b { color: var(--text); font-weight: 600; }
+/* Two even columns: the pills line up instead of wrapping ragged. */
+.proof ul { display: grid; grid-template-columns: repeat(2, max-content); }
+.proof li { display: flex; }
+.proof li a { flex: 1; }
+.proof a.proof-live { display: inline-flex; align-items: center; gap: 9px; }
+@media (max-width: 560px) { .proof ul { grid-template-columns: 1fr; } }
+.proof-live .live-dot { margin: 0; grid-row: auto; background: #4ad97f; box-shadow: 0 0 0 3px rgb(74 217 127 / 0.15); }
 
 /* The demo sits in the copy, under the lead: one light button, what it costs in time,
    then the run's own steps as they land. No box of its own, the ribbon is the background. */

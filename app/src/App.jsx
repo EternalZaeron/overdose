@@ -119,6 +119,8 @@ export default function App() {
                 {s.label}
               </a>
             ))}
+            {/* A static page the server rewrites after every hourly run (services/scripts/proof.js). */}
+            <a href="/proof/" title="A full liquidation on testnet every hour, every transaction listed">Hourly proof</a>
           </nav>
           <WalletBar />
         </header>
