@@ -147,6 +147,7 @@ export default function App() {
             <a href={explorer('contract', C.pool)} target="_blank" rel="noreferrer">Pool contract</a>
             <a href={explorer('contract', C.oracle)} target="_blank" rel="noreferrer">NAV oracle</a>
             <a href={explorer('contract', C.liquidator)} target="_blank" rel="noreferrer">Liquidator</a>
+            <a href="/proof/">Hourly liquidation proof</a>
           </span>
         </footer>
       </div>

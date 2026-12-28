@@ -366,7 +366,7 @@ ul.plain b { color: var(--text); font-weight: 500; }
 /* Running now: what keeps the pool alive, from chain and from the services' heartbeats. */
 .live { margin: 20px 0; padding: 22px 28px; border-radius: 22px; background: var(--panel); display: grid; grid-template-columns: auto 1fr; gap: 12px 40px; align-items: center; }
 .live-title { font-size: var(--t-body); margin: 0; }
-.live ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 28px; }
+.live ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px 28px; }
 .live li { display: grid; grid-template-columns: 10px 1fr; column-gap: 10px; font-size: var(--t-small); line-height: 1.4; }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; grid-row: span 3; background: var(--ash-2); }
 .live li.up .live-dot { background: #4ad97f; box-shadow: 0 0 0 3px rgb(74 217 127 / 0.15); }

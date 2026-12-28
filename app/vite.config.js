@@ -8,6 +8,7 @@ import react from '@vitejs/plugin-react';
 const faucet = { target: process.env.FAUCET_URL ?? 'https://overdose.pw', changeOrigin: true };
 export default defineConfig({
   plugins: [react()],
-  server: { fs: { allow: ['..'] }, proxy: { '/api': faucet } },
-  preview: { proxy: { '/api': faucet } },
+  // /proof is the hourly liquidation page our server publishes (services/scripts/proof.js).
+  server: { fs: { allow: ['..'] }, proxy: { '/api': faucet, '/proof': faucet } },
+  preview: { proxy: { '/api': faucet, '/proof': faucet } },
 });
