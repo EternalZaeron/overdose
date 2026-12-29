@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lpForThreshold, meetsThreshold, tokensForLp } from '../src/backstop.js';
-import { contractErrorCode } from '../src/chain.js';
+import { contractErrorCode, isTransient } from '../src/chain.js';
 import { accrualTarget, latestStrike } from '../src/nav-source.js';
 import { decide } from '../src/publisher.js';
 
@@ -170,4 +170,12 @@ test('heartbeats: written atomically, read back by name, junk ignored', () => {
   assert.equal(h.keeper.borrowers, 2);
   assert.ok(Date.parse(h.ttl.at) > 0);
   assert.deepEqual(readHealth(`${dir}/missing`), {});
+});
+
+test('isTransient: RPC load shedding is retried, contract errors are not', () => {
+  assert.equal(isTransient(new Error('preflight queue full; retry later')), true);
+  assert.equal(isTransient(new Error('fetch failed')), true);
+  assert.equal(isTransient({ status: 503 }), true);
+  assert.equal(isTransient(new Error('HostError: Error(Contract, #1206)')), false);
+  assert.equal(isTransient(new Error('BadArgs')), false);
 });

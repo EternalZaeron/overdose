@@ -75,6 +75,8 @@ export function isTransient(err) {
   const status = err?.response?.status ?? err?.status;
   return (
     /fetch failed|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|socket hang up|network|timeout/i.test(m) ||
+    // The public testnet RPC sheds load with this message during surges.
+    /queue full|retry later/i.test(m) ||
     (status >= 500 && status < 600) ||
     status === 429
   );
